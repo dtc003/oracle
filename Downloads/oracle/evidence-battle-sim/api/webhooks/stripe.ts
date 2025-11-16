@@ -25,6 +25,13 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 
 export default async function handler(req: any, res: any) {
+  console.log('Webhook received:', {
+    method: req.method,
+    hasSignature: !!req.headers['stripe-signature'],
+    hasWebhookSecret: !!webhookSecret,
+    hasFirebaseConfig: !!(process.env.FIREBASE_PROJECT_ID && process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY)
+  });
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -35,6 +42,7 @@ export default async function handler(req: any, res: any) {
 
   try {
     event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+    console.log('Webhook event verified:', event.type);
   } catch (err: any) {
     console.error('Webhook signature verification failed:', err.message);
     return res.status(400).send(`Webhook Error: ${err.message}`);
@@ -48,17 +56,31 @@ export default async function handler(req: any, res: any) {
         const userId = session.metadata?.userId;
         const tier = session.metadata?.tier;
 
-        if (userId && session.customer && tier) {
-          // Update user's subscription in Firestore
-          await db.collection('users').doc(userId).update({
-            'subscription.stripeCustomerId': session.customer,
-            'subscription.stripeSubscriptionId': session.subscription || null,
-            'subscription.tier': tier,
-            'subscription.status': 'ACTIVE',
-            'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
-          });
+        console.log('checkout.session.completed:', {
+          userId,
+          tier,
+          customerId: session.customer,
+          hasMetadata: !!session.metadata,
+          metadata: session.metadata
+        });
 
-          console.log(`Subscription updated for user ${userId} to tier ${tier}`);
+        if (userId && session.customer && tier) {
+          try {
+            await db.collection('users').doc(userId).update({
+              'subscription.stripeCustomerId': session.customer,
+              'subscription.stripeSubscriptionId': session.subscription || null,
+              'subscription.tier': tier,
+              'subscription.status': 'ACTIVE',
+              'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
+            });
+
+            console.log(`✅ Subscription updated for user ${userId} to tier ${tier}`);
+          } catch (dbError: any) {
+            console.error('❌ Firebase update failed:', dbError.message);
+            throw dbError;
+          }
+        } else {
+          console.log('❌ Missing required data:', { userId, tier, customer: session.customer });
         }
         break;
       }
