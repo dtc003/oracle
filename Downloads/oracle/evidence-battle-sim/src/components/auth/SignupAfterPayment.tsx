@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { signUp } from '../../services/auth';
-import { doc, getDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { db } from '../../services/firebase';
+import { auth } from '../../services/firebase';
 
 interface SignupAfterPaymentProps {
   onComplete: () => void;
@@ -54,28 +53,19 @@ export function SignupAfterPayment({ onComplete }: SignupAfterPaymentProps) {
       // Create account with FREE tier first
       const user = await signUp(email, password, displayName);
 
-      // Upgrade account to paid tier from Stripe session
+      // Claim the paid checkout server-side (clients can't set their own tier)
       if (sessionId) {
-        // Fetch full session details from Stripe
-        const response = await fetch('/api/get-checkout-session', {
+        const token = await auth.currentUser?.getIdToken();
+        const response = await fetch('/api/claim-checkout-session', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ sessionId })
         });
-
-        const sessionData = await response.json();
-
-        // Update user's subscription with Stripe data
-        if (sessionData.customerId && sessionData.subscriptionId) {
-          const userRef = doc(db, 'users', user.id);
-          await updateDoc(userRef, {
-            'subscription.stripeCustomerId': sessionData.customerId,
-            'subscription.stripeSubscriptionId': sessionData.subscriptionId,
-            'subscription.tier': tier,
-            'subscription.status': 'ACTIVE',
-            'subscription.updatedAt': serverTimestamp()
-          });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || 'Account created, but we could not apply your payment. Contact support.');
         }
+        void user;
       }
 
       // Navigate to home with upgraded account

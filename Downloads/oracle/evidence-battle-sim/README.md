@@ -1,204 +1,54 @@
-# Evidence Battle Simulator
+# Objection Oracle — Evidence Battle Simulator
 
-🏛️ **Master evidence objections through AI-powered courtroom practice**
+Practice evidentiary objections the way they happen in trial: listen to an examination, object at the right moment, argue with opposing counsel, and get a ruling plus coaching on every call.
 
-A legal technology application designed to help law students and litigators practice real-time evidence objections against sophisticated AI opponents.
+## How a session works
 
-## 🚀 Quick Start
+1. **Case file.** The AI drafts a full case: facts, exhibits, and the witness's sworn statement, including what the witness does and doesn't personally know. Case-Based mode builds this from your own facts.
+2. **Examination plan.** Examining counsel outlines 12 beats, and a mix of evidentiary problems is planted where they'd naturally arise (about 55% of beats; the rest are clean). This plan is the **answer key**. Problem types you've missed before get planted more often.
+3. **The examination.** Each question is generated along the plan, with the full transcript as context, so the examination builds the way a real one does. The question comes first, so you can object to it before it's answered. Then the answer comes, and you can object to that.
+4. **Objection → argument → ruling.** Opposing counsel responds the way a real attorney would: withdraws, rephrases, or argues. You can rebut. The judge rules against the answer key and grades you on the right ground (0–4), rule citation (0–2), argument (0–2), and rebuttal (0–2), then gives a model objection.
+5. **Session review.** Shows your catch rate, what you let in, unnecessary objections, and your results by objection type.
 
-The app is currently running at: **http://localhost:5173/**
+**Voice mode (Pro).** Counsel, the witness, and the judge each have their own voice. Say **"Objection!"** (Chrome/Edge) or press **Space** to interrupt. Your mic opens; argue out loud, and pause when you're done. Typed input always works as a fallback.
 
-### Prerequisites
-- Node.js 18+ installed
-- Firebase project with Firestore and Anonymous Auth enabled
-- Anthropic API key
+## Free vs Pro
 
-### Environment Setup
+| Free | Pro |
+|---|---|
+| AI-generated cases, typed objections and arguments, graded rulings, session review | Voice mode, your own rules of evidence (paste or upload), Case-Based mode, Scripted mode |
 
-The `.env.local` file is already configured with:
-- ✅ Anthropic API key
-- ✅ Firebase credentials
+## Rulesets
+- **Mock Trial (Midlands)**: the default. FRE-style numbering plus mock-trial objections such as unfair extrapolation. *The rule text is currently a teaching paraphrase; swap in the official Midlands text in `src/services/rules.ts`.*
+- **Federal Rules of Evidence**
+- **Your Rules (Pro)**: paste or upload a state's or competition's rules (.txt or .md). They become authoritative for the case, counsel, and judge.
 
-### Running the App
+## Architecture
+
+```
+src/services/ai.ts      content engine: case file → plan → keyed exchanges → counsel → ruling/grade
+src/services/rules.ts   rulesets + objection taxonomy (ids, targets, rule numbers)
+src/services/voice.ts   TTS playback, "objection" wake word, mic recording + transcription
+src/hooks/useBattle.ts  session state machine (PREPARING → QUESTION → ANSWER → OBJECTING → COUNSEL → REBUTTAL → RULING → RULED → ENDED)
+api/ai.ts               OpenAI chat (JSON mode), edge
+api/tts.ts              OpenAI text-to-speech, edge
+api/transcribe.ts       OpenAI speech-to-text, edge
+api/claim-checkout-session.ts  links a paid Stripe checkout to the new account (server-side)
+api/create-portal-session.ts   Stripe billing portal (verifies Firebase ID token)
+api/webhooks/stripe.ts         subscription lifecycle (raw-body signature verification)
+firestore.rules         clients can't change their own subscription tier
+```
+
+## Run locally
 
 ```bash
-npm run dev
-```
-
-Then open http://localhost:5173/ in your browser.
-
-## 📋 Features
-
-### Three Practice Modes
-
-#### 1. 📄 Scripted Examination
-- Paste your own Q&A examination script
-- AI executes it line-by-line
-- Focus on specific scenarios you need to practice
-
-#### 2. ⚖️ Case-Based Dynamic
-- Input case details (parties, claims, facts)
-- AI generates realistic examination questions
-- Choose direct or cross-examination
-- Questions tailored to your case facts
-
-#### 3. 🤖 AI-Generated Scenario
-- Zero setup required
-- AI creates complete case from scratch
-- Random civil or criminal scenarios
-- Perfect for rapid-fire practice
-
-### Core Features
-
-- **Real-Time Objections**: Large, prominent "OBJECT!" button
-- **Two-Step Objection Process**:
-  1. State objection name (Hearsay, Leading, etc.)
-  2. State grounds and rule citation
-- **AI Counter-Arguments**: Sophisticated opposing counsel responses
-- **Judge Rulings**: Educational rulings with justifications
-- **Two Rulesets**:
-  - Federal Rules of Evidence (FRE) - Full complexity
-  - Mock Trial Rules - Simplified for competitions
-
-## 🏗️ Architecture
-
-### Tech Stack
-- **Frontend**: React 18 + TypeScript + Vite
-- **Styling**: Tailwind CSS
-- **AI**: Anthropic Claude (Claude 3.5 Sonnet)
-- **Database**: Firebase Firestore
-- **Authentication**: Firebase Anonymous Auth
-
-### Project Structure
-
-```
-src/
-├── components/
-│   ├── courtroom/          # Core courtroom UI components
-│   │   ├── CourtroomDisplay.tsx
-│   │   ├── ObjectionButton.tsx
-│   │   └── ObjectionForm.tsx
-│   ├── modes/              # Mode-specific setup screens
-│   │   ├── ModeSelector.tsx
-│   │   ├── ScriptedMode.tsx
-│   │   ├── CaseBasedMode.tsx
-│   │   └── AIGeneratedMode.tsx
-│   └── BattleArena.tsx     # Main battle orchestration
-├── services/
-│   ├── ai.ts               # Anthropic AI integration
-│   ├── firebase.ts         # Firebase/Firestore operations
-│   └── rules.ts            # FRE & Mock Trial rulesets
-├── hooks/
-│   └── useBattle.ts        # Battle state management
-├── types/
-│   └── index.ts            # TypeScript definitions
-└── App.tsx                 # Main app router
-```
-
-## 🎯 Key Components
-
-### AI Service (`src/services/ai.ts`)
-The most critical component for achieving 85% fidelity goal:
-- `generateExaminingCounselQuestion()` - Creates strategic questions
-- `generateWitnessResponse()` - Realistic witness answers
-- `generateCounterArgument()` - **Critical**: Sophisticated legal arguments
-- `generateJudgeRuling()` - Educational rulings with justifications
-
-### Rules Engine (`src/services/rules.ts`)
-- Full FRE rules: 401-403, 602, 611(c), 701, 802-803, 901, 1002
-- Simplified Mock Trial ruleset
-- Rule lookup and objection matching
-
-### Battle Hook (`src/hooks/useBattle.ts`)
-Manages entire battle lifecycle:
-- Examination progression
-- Objection flow (Objection → Counter → Ruling)
-- Transcript management
-- Statistics tracking
-
-## 🔥 Next Steps
-
-### Immediate Testing
-1. Open http://localhost:5173/
-2. Select a ruleset (FRE or Mock Trial)
-3. Choose a mode
-4. Start practicing!
-
-### To Deploy (When Ready)
-1. Build: `npm run build`
-2. Deploy `dist/` folder to:
-   - Vercel (recommended)
-   - Netlify
-   - Firebase Hosting
-
-### Future Enhancements (V2)
-- [ ] Text-to-Speech for courtroom roles
-- [ ] User profiles and progress tracking
-- [ ] Analytics dashboard
-- [ ] More FRE rules coverage
-- [ ] Multiplayer mode (practice with peers)
-
-## 🐛 Troubleshooting
-
-### Firebase Issues
-If you see Firebase errors, ensure you've enabled:
-1. Firestore Database (in test mode for development)
-2. Authentication → Anonymous provider
-
-### API Key Issues
-If AI isn't responding:
-1. Check `.env.local` has valid `VITE_ANTHROPIC_API_KEY`
-2. Verify API key has credits
-3. Check browser console for errors
-
-### Build Issues
-If build fails:
-```bash
-rm -rf node_modules package-lock.json
+cp .env.example .env.local   # fill in at least OPENAI_API_KEY and the VITE_FIREBASE_* values
 npm install
-npm run dev
+npm run dev                  # serves the app and the /api functions together
 ```
 
-## 📊 Success Metrics (PRD Goals)
+## Deploy (Vercel)
 
-- **Fidelity Goal**: 85% of users rate AI arguments as "Courtroom Quality"
-- **Educational Impact**: 20% proficiency increase after 10 objection battles
-- **Engagement**: Users complete 3+ battles per month
-
-## 🏛️ Evidence Rules Covered
-
-### Federal Rules of Evidence (FRE)
-- **401-403**: Relevance and probative value
-- **602**: Personal knowledge requirement
-- **611(c)**: Leading questions
-- **701**: Lay opinion testimony
-- **802-803**: Hearsay rule and exceptions
-- **901**: Authentication
-- **1002**: Best evidence rule
-
-### Mock Trial Rules
-Simplified versions of:
-- Relevance
-- Leading questions
-- Hearsay
-- Personal knowledge
-- Opinion testimony
-- Authentication
-- Unfair prejudice
-
-## 📝 License
-
-Private project - All rights reserved
-
-## 🙋 Support
-
-For issues or questions about the codebase, check:
-1. Browser console for errors
-2. Terminal output for server errors
-3. `.env.local` configuration
-
----
-
-**Built with** ⚖️ **for law students and litigators**
-
-**Status**: ✅ **LIVE AND RUNNING** at http://localhost:5173/
+1. Set every variable from `.env.example` in Vercel → Project → Settings → Environment Variables.
+2. Deploy the Firestore rules: `firebase deploy --only firestore:rules`, or paste `firestore.rules` into the console.
+3. Stripe webhook → `https://<your-domain>/api/webhooks/stripe` with events `checkout.session.completed` and `customer.subscription.*`.

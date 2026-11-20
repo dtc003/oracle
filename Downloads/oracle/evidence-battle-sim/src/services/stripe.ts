@@ -1,3 +1,4 @@
+import { auth } from './firebase';
 import { loadStripe, Stripe } from '@stripe/stripe-js';
 import { SubscriptionTier } from '../types';
 import { SUBSCRIPTION_PLANS } from '../config/subscriptionPlans';
@@ -78,14 +79,16 @@ export async function createCheckoutSession(
  * Create a Stripe Customer Portal session
  * This allows users to manage their subscription (cancel, update payment method, etc.)
  */
-export async function createPortalSession(userId: string): Promise<{ url?: string; error?: string }> {
+export async function createPortalSession(): Promise<{ url?: string; error?: string }> {
   try {
+    const token = await auth.currentUser?.getIdToken();
+    if (!token) return { error: 'Please sign in first.' };
     const response = await fetch('/api/create-portal-session', {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ userId })
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`
+      }
     });
 
     const { url, error } = await response.json();

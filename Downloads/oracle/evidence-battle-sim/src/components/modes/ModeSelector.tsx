@@ -1,17 +1,21 @@
 import React from 'react';
-import { ExaminationMode, RulesetType, User } from '../../types';
+import { ExaminationMode, RulesetType, User, CustomRules } from '../../types';
 import { getAllRulesets } from '../../services/rules';
-import { canAccessMode } from '../../config/subscriptionPlans';
+import { canAccessMode, canUseCustomRules } from '../../config/subscriptionPlans';
 
 interface ModeSelectorProps {
-  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType) => void;
+  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules) => void;
   onUpgrade?: () => void;
   onLogin?: () => void;
   user: User | null;
 }
 
 export function ModeSelector({ onSelectMode, onUpgrade, onLogin, user }: ModeSelectorProps) {
-  const [selectedRuleset, setSelectedRuleset] = React.useState<RulesetType>('FRE');
+  const [selectedRuleset, setSelectedRuleset] = React.useState<RulesetType>('MOCK_TRIAL');
+  const [customName, setCustomName] = React.useState(() => { try { return localStorage.getItem('oracle.customRulesName') || ''; } catch { return ''; } });
+  const [customText, setCustomText] = React.useState(() => { try { return localStorage.getItem('oracle.customRulesText') || ''; } catch { return ''; } });
+  const saveCustom = (n: string, t: string) => { setCustomName(n); setCustomText(t); try { localStorage.setItem('oracle.customRulesName', n); localStorage.setItem('oracle.customRulesText', t); } catch { /* storage unavailable */ } };
+  const handleFile = async (f: File) => { const t = await f.text(); saveCustom(customName || f.name.replace(/\.[^.]+$/, ''), t); };
   const rulesets = getAllRulesets();
 
   const userTier = user?.subscription.tier || 'FREE';
@@ -72,7 +76,7 @@ export function ModeSelector({ onSelectMode, onUpgrade, onLogin, user }: ModeSel
               Select Your Ruleset
             </h2>
           </div>
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid md:grid-cols-3 gap-6">
             {rulesets.map((ruleset) => (
               <button
                 key={ruleset.type}
@@ -99,13 +103,40 @@ export function ModeSelector({ onSelectMode, onUpgrade, onLogin, user }: ModeSel
                 </p>
                 <div className="flex items-center gap-2 text-xs text-navy-500">
                   <span className="px-3 py-1 bg-navy-100 rounded-full font-medium">
-                    {ruleset.rules.length} rules covered
+                    {ruleset.type === 'CUSTOM' ? (canUseCustomRules(userTier) ? 'Paste or upload' : '🔒 Pro') : `${ruleset.rules.length} rules covered`}
                   </span>
                 </div>
               </button>
             ))}
           </div>
         </div>
+
+        {selectedRuleset === 'CUSTOM' && (
+          <div className="card">
+            {canUseCustomRules(userTier) ? (
+              <div className="space-y-4">
+                <h3 className="text-xl font-serif font-bold text-navy-900">Your rules of evidence</h3>
+                <p className="text-sm text-gray-600">Paste your state's or competition's rules (or upload a .txt / .md file). The case, examining counsel, and the judge will all apply these rules and cite their numbering.</p>
+                <input value={customName} onChange={e => saveCustom(e.target.value, customText)} placeholder="Name, e.g. Utah Rules of Evidence"
+                  className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg" />
+                <textarea value={customText} onChange={e => saveCustom(customName, e.target.value)} rows={8} placeholder="Rule 401. Test for Relevant Evidence. Evidence is relevant if…"
+                  className="w-full px-4 py-2 border-2 border-gray-300 rounded-lg font-mono text-xs" />
+                <div className="flex items-center justify-between text-sm">
+                  <label className="cursor-pointer text-navy-700 font-semibold underline">
+                    Upload .txt or .md
+                    <input type="file" accept=".txt,.md,text/plain,text/markdown" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
+                  </label>
+                  <span className="text-gray-500">{customText.length.toLocaleString()} characters{customText.length > 60000 ? ' (only the first 60,000 are used)' : ''}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="text-center space-y-3">
+                <p className="font-semibold text-navy-900">🔒 Using your own rules of evidence is a Pro feature.</p>
+                <button onClick={onUpgrade} className="bg-gold-600 text-white font-bold px-6 py-3 rounded-lg">Upgrade to Pro →</button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Mode Selection */}
         <div className="card">
@@ -190,7 +221,8 @@ export function ModeSelector({ onSelectMode, onUpgrade, onLogin, user }: ModeSel
                     </div>
                   ) : (
                     <button
-                      onClick={() => onSelectMode(mode.id, selectedRuleset)}
+                      disabled={selectedRuleset === 'CUSTOM' && (!canUseCustomRules(userTier) || customText.trim().length < 200)}
+                      onClick={() => onSelectMode(mode.id, selectedRuleset, selectedRuleset === 'CUSTOM' ? { name: customName || 'Custom rules', text: customText } : undefined)}
                       className={`w-full font-semibold px-8 py-4 rounded-xl shadow-lg hover:shadow-2xl transition-all duration-200 border-2 transform hover:-translate-y-1 text-center ${
                         mode.id === 'AI_GENERATED'
                           ? 'bg-green-600 text-white hover:bg-green-700 border-green-600 hover:border-green-700'

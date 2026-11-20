@@ -1,28 +1,21 @@
 import Stripe from 'stripe';
-import * as admin from 'firebase-admin';
+import { adminDb, serverTimestamp } from '../_lib/firebaseAdmin';
 
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', {
-  apiVersion: '2025-09-30.clover'
-});
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY || '', { apiVersion: '2025-09-30.clover' });
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET || '';
 
-// Initialize Firebase Admin SDK
-if (!admin.apps.length) {
-  try {
-    admin.initializeApp({
-      credential: admin.credential.cert({
-        projectId: process.env.FIREBASE_PROJECT_ID,
-        clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-        privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-      }),
-    });
-  } catch (error: any) {
-    console.error('Firebase admin initialization error:', error.message);
-  }
-}
+// Stripe signature verification needs the exact raw request body.
+export const config = { api: { bodyParser: false } };
 
-const db = admin.firestore();
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function readRawBody(req: any): Promise<Buffer> {
+  if (Buffer.isBuffer(req.body)) return req.body;
+  if (typeof req.body === 'string') return Buffer.from(req.body);
+  const chunks: Buffer[] = [];
+  for await (const chunk of req) chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+  return Buffer.concat(chunks);
+}
 
 export default async function handler(req: any, res: any) {
   console.log('Webhook received:', {
@@ -41,13 +34,14 @@ export default async function handler(req: any, res: any) {
   let event: Stripe.Event;
 
   try {
-    event = stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
+    event = stripe.webhooks.constructEvent(await readRawBody(req), sig, webhookSecret);
     console.log('Webhook event verified:', event.type);
   } catch (err: any) {
     console.error('Webhook signature verification failed:', err.message);
     return res.status(400).send(`Webhook Error: ${err.message}`);
   }
 
+  const db = adminDb();
   // Handle the event
   try {
     switch (event.type) {
@@ -64,14 +58,14 @@ export default async function handler(req: any, res: any) {
           metadata: session.metadata
         });
 
-        if (userId && session.customer && tier) {
+        if (userId && userId !== 'anonymous' && session.customer && tier) {
           try {
             await db.collection('users').doc(userId).update({
               'subscription.stripeCustomerId': session.customer,
               'subscription.stripeSubscriptionId': session.subscription || null,
               'subscription.tier': tier,
               'subscription.status': 'ACTIVE',
-              'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
+              'subscription.updatedAt': serverTimestamp()
             });
 
             console.log(`✅ Subscription updated for user ${userId} to tier ${tier}`);
@@ -80,7 +74,8 @@ export default async function handler(req: any, res: any) {
             throw dbError;
           }
         } else {
-          console.log('❌ Missing required data:', { userId, tier, customer: session.customer });
+          // Anonymous checkout: the new account claims it via /api/claim-checkout-session.
+          console.log('Checkout without a signed-in user; awaiting claim:', session.id);
         }
         break;
       }
@@ -99,7 +94,7 @@ export default async function handler(req: any, res: any) {
           const userDoc = usersSnapshot.docs[0];
           await userDoc.ref.update({
             'subscription.status': subscription.status === 'active' ? 'ACTIVE' : 'INACTIVE',
-            'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
+            'subscription.updatedAt': serverTimestamp()
           });
           console.log(`Subscription updated for customer ${customerId}`);
         }
@@ -122,7 +117,7 @@ export default async function handler(req: any, res: any) {
             'subscription.tier': 'FREE',
             'subscription.status': 'CANCELED',
             'subscription.cancelAtPeriodEnd': false,
-            'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
+            'subscription.updatedAt': serverTimestamp()
           });
           console.log(`Subscription canceled for customer ${customerId}`);
         }
@@ -143,7 +138,7 @@ export default async function handler(req: any, res: any) {
           const userDoc = usersSnapshot.docs[0];
           await userDoc.ref.update({
             'subscription.status': 'PAST_DUE',
-            'subscription.updatedAt': admin.firestore.FieldValue.serverTimestamp()
+            'subscription.updatedAt': serverTimestamp()
           });
           console.log(`Payment failed for customer ${customerId}`);
         }

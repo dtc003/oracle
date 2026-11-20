@@ -15,11 +15,12 @@ import {
   ScriptedQA,
   CaseBasedModeConfig,
   AIGeneratedModeConfig,
-  User
+  User,
+  CustomRules
 } from './types';
-import { generateFullScenario } from './services/ai';
 import { onAuthChange, getCurrentUser, signOut } from './services/auth';
-import { canAccessMode } from './config/subscriptionPlans';
+import { canAccessMode, canUseVoice } from './config/subscriptionPlans';
+import { createPortalSession } from './services/stripe';
 
 type AppScreen = 'HOME' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
 
@@ -33,13 +34,16 @@ function AppContent() {
 
   const [screen, setScreen] = useState<AppScreen>(getInitialScreen());
   const [selectedMode, setSelectedMode] = useState<ExaminationMode | null>(null);
-  const [selectedRuleset, setSelectedRuleset] = useState<RulesetType>('FRE');
-  const [isLoading, setIsLoading] = useState(false);
+  const [selectedRuleset, setSelectedRuleset] = useState<RulesetType>('MOCK_TRIAL');
+  const [customRules, setCustomRules] = useState<CustomRules | undefined>(undefined);
+  const [portalError, setPortalError] = useState('');
   const [error, setError] = useState<string>('');
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const { startBattle } = useBattleContext();
+  const { start } = useBattleContext();
+  const tier = user?.subscription.tier || 'FREE';
+  const voiceAllowed = canUseVoice(tier);
 
   // Listen to auth state changes (but don't force navigation)
   useEffect(() => {
@@ -83,9 +87,10 @@ function AppContent() {
     }
   };
 
-  const handleModeSelect = (mode: ExaminationMode, ruleset: RulesetType) => {
+  const handleModeSelect = (mode: ExaminationMode, ruleset: RulesetType, custom?: CustomRules) => {
     setSelectedMode(mode);
     setSelectedRuleset(ruleset);
+    setCustomRules(custom);
 
     // Check if user can access this mode
     const userTier = user?.subscription.tier || 'FREE';
@@ -116,55 +121,31 @@ function AppContent() {
   };
 
   const handleScriptedStart = (script: ScriptedQA[]) => {
-    startBattle('SCRIPTED', selectedRuleset, { script });
+    start({ mode: 'SCRIPTED', ruleset: selectedRuleset, customRules, examType: 'DIRECT', script, voice: voiceAllowed });
     setScreen('BATTLE');
   };
 
-  const handleCaseBasedStart = async (config: CaseBasedModeConfig) => {
-    setIsLoading(true);
-    setError('');
-
-    try {
-      const userId = user?.id || `anonymous-${crypto.randomUUID()}`;
-      const caseData = {
-        id: crypto.randomUUID(),
-        caseType: config.caseType,
-        parties: config.parties,
-        claims: config.claims,
-        keyFacts: config.keyFacts,
-        examinationType: config.examinationType,
-        createdAt: new Date(),
-        userId
-      };
-
-      startBattle('CASE_BASED', selectedRuleset, { caseData });
-      setScreen('BATTLE');
-    } catch (err) {
-      setError('Failed to start case-based battle. Please try again.');
-      console.error(err);
-    } finally {
-      setIsLoading(false);
-    }
+  const handleCaseBasedStart = (config: CaseBasedModeConfig) => {
+    start({
+      mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, examType: config.examinationType, voice: voiceAllowed,
+      seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType },
+    });
+    setScreen('BATTLE');
   };
 
-  const handleAIGeneratedStart = async (config: AIGeneratedModeConfig) => {
-    setIsLoading(true);
-    setError('');
+  const handleAIGeneratedStart = (config: AIGeneratedModeConfig) => {
+    start({
+      mode: 'AI_GENERATED', ruleset: selectedRuleset, customRules, voice: voiceAllowed,
+      examType: config.examinationType || 'DIRECT', caseType: config.preferredScenarioType || 'RANDOM',
+    });
+    setScreen('BATTLE');
+  };
 
-    try {
-      const scenario = await generateFullScenario(
-        selectedRuleset,
-        config.preferredScenarioType
-      );
-
-      startBattle('AI_GENERATED', selectedRuleset, { scenario });
-      setScreen('BATTLE');
-    } catch (err) {
-      setError('Failed to generate scenario. Please check your API key and try again.');
-      console.error(err);
-    } finally {
-      setIsLoading(false);
-    }
+  const openPortal = async () => {
+    setPortalError('');
+    const { url, error } = await createPortalSession();
+    if (url) window.location.href = url;
+    else setPortalError(error || 'Could not open the billing portal.');
   };
 
   const handleBack = () => {
@@ -242,7 +223,7 @@ function AppContent() {
           ) : (
             <div className="bg-navy-900 text-white px-6 py-4 flex justify-between items-center">
               <div className="text-sm text-gray-300">
-                Try AI-Generated mode for free! Sign up to unlock all features.
+                Practice objections free. Go Pro for voice mode, your own rules, and your own cases.
               </div>
               <button
                 onClick={() => setScreen('AUTH')}
@@ -274,23 +255,10 @@ function AppContent() {
       return <CaseBasedMode onStartBattle={handleCaseBasedStart} onBack={handleBack} />;
 
     case 'AI_GENERATED_SETUP':
-      return (
-        <div>
-          {isLoading ? (
-            <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center">
-              <div className="text-center">
-                <div className="inline-block animate-spin rounded-full h-16 w-16 border-b-4 border-white mb-4"></div>
-                <p className="text-white text-xl">Generating AI scenario...</p>
-              </div>
-            </div>
-          ) : (
-            <AIGeneratedMode onStartBattle={handleAIGeneratedStart} onBack={handleBack} />
-          )}
-        </div>
-      );
+      return <AIGeneratedMode onStartBattle={handleAIGeneratedStart} onBack={handleBack} />;
 
     case 'BATTLE':
-      return <BattleArena onExit={handleExit} />;
+      return <BattleArena onExit={handleExit} canUseVoice={voiceAllowed} onUpgrade={() => setScreen('PRICING')} />;
 
     case 'ACCOUNT':
       return (
@@ -311,13 +279,23 @@ function AppContent() {
                   <label className="text-sm text-gray-600">Subscription Plan</label>
                   <p className="text-lg font-semibold">{user.subscription.tier}</p>
                 </div>
-                <div className="pt-4 border-t">
+                <div className="pt-4 border-t flex flex-wrap gap-3">
+                  {user.subscription.tier !== 'FREE' ? (
+                    <button onClick={openPortal} className="bg-gold-600 hover:bg-gold-700 text-white px-6 py-2 rounded-lg font-semibold">
+                      Manage subscription
+                    </button>
+                  ) : (
+                    <button onClick={() => setScreen('PRICING')} className="bg-gold-600 hover:bg-gold-700 text-white px-6 py-2 rounded-lg font-semibold">
+                      Upgrade to Pro
+                    </button>
+                  )}
                   <button
                     onClick={() => setScreen('HOME')}
                     className="bg-navy-700 hover:bg-navy-800 text-white px-6 py-2 rounded-lg"
                   >
                     Back to Home
                   </button>
+                  {portalError && <p className="w-full text-sm text-red-600">{portalError}</p>}
                 </div>
               </div>
             )}

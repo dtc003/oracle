@@ -8,10 +8,10 @@ export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlan> = {
     interval: 'month',
     battlesPerMonth: null, // unlimited for AI-generated mode only
     features: [
-      'Unlimited AI-generated scenarios',
-      'FRE and Mock Trial rulesets',
-      'Basic battle history',
-      'Learn with random cases'
+      'Unlimited AI-generated cases',
+      'Typed objections and arguments',
+      'Graded rulings with coaching',
+      'Mock Trial (Midlands) and FRE rules'
     ]
   },
   PRO: {
@@ -22,12 +22,10 @@ export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlan> = {
     battlesPerMonth: null, // unlimited for all modes
     features: [
       'Everything in Free, plus:',
-      'Scripted examination mode',
-      'Case-based dynamic mode',
-      'Unlimited practice battles',
-      'Detailed performance analytics',
-      'Export battle transcripts',
-      'Priority AI responses'
+      'Voice mode: hear the examination, say “Objection!”, argue out loud',
+      'Use your own state or competition rules',
+      'Case-based mode (your case facts)',
+      'Scripted mode (your own Q&A)'
     ],
     stripeProductId: 'prod_TIaOju6YqJMJA8',
     stripePriceId: 'price_1SLzDnJZP5hNG0tKt6mkci8J'
@@ -41,8 +39,6 @@ export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlan> = {
     features: [
       'Everything in Pro',
       'Annual billing (save 17%)',
-      'Custom scenario builder',
-      'Advanced AI arguments',
       'Priority email support',
       'Early access to new features'
     ],
@@ -67,6 +63,16 @@ export function canAccessMode(mode: ExaminationMode, tier: SubscriptionPlan['tie
   }
 
   // Scripted and Case-based require PRO or PREMIUM
+  return tier === 'PRO' || tier === 'PREMIUM';
+}
+
+/** Voice mode (spoken courtroom + spoken arguments) is Pro. */
+export function canUseVoice(tier: SubscriptionPlan['tier']): boolean {
+  return tier === 'PRO' || tier === 'PREMIUM';
+}
+
+/** Bringing your own rules of evidence is Pro. */
+export function canUseCustomRules(tier: SubscriptionPlan['tier']): boolean {
   return tier === 'PRO' || tier === 'PREMIUM';
 }
 

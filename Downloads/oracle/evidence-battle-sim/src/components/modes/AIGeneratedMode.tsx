@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AIGeneratedModeConfig } from '../../types';
+import { AIGeneratedModeConfig, ExaminationType } from '../../types';
 
 interface AIGeneratedModeProps {
   onStartBattle: (config: AIGeneratedModeConfig) => void;
@@ -8,9 +8,10 @@ interface AIGeneratedModeProps {
 
 export function AIGeneratedMode({ onStartBattle, onBack }: AIGeneratedModeProps) {
   const [scenarioType, setScenarioType] = useState<'CIVIL' | 'CRIMINAL' | 'RANDOM'>('RANDOM');
+  const [examType, setExamType] = useState<ExaminationType>('DIRECT');
 
   const handleStart = () => {
-    onStartBattle({ preferredScenarioType: scenarioType });
+    onStartBattle({ preferredScenarioType: scenarioType, examinationType: examType });
   };
 
   return (
@@ -75,24 +76,37 @@ export function AIGeneratedMode({ onStartBattle, onBack }: AIGeneratedModeProps)
             </div>
           </div>
 
+          <div className="mb-8">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4 text-center">Examination</h3>
+            <div className="grid grid-cols-2 gap-4">
+              {(['DIRECT', 'CROSS'] as ExaminationType[]).map(t => (
+                <button key={t} onClick={() => setExamType(t)}
+                  className={`p-4 rounded-lg border-2 transition-all ${examType === t ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-200' : 'border-gray-300 hover:border-blue-300'}`}>
+                  <div className="font-bold">{t === 'DIRECT' ? 'Direct examination' : 'Cross-examination'}</div>
+                  <div className="text-xs text-gray-600 mt-1">{t === 'DIRECT' ? 'Watch for leading, narrative, hearsay, speculation' : 'Watch for argumentative, compound, beyond the scope'}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="bg-green-50 border border-green-200 rounded-lg p-6 mb-8">
             <h4 className="font-semibold text-green-900 mb-3">What You'll Get:</h4>
             <ul className="space-y-2 text-sm text-green-800">
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>
-                <span>Complete case background with parties and claims</span>
+                <span>A full case file: facts, exhibits, and the witness's sworn statement</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>
-                <span>Realistic witness with name, role, and background</span>
+                <span>An examination outline, so questions build on each other like a real exam</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>
-                <span>AI-generated examination questions and witness answers</span>
+                <span>A mix of clean and objectionable exchanges — knowing when NOT to object counts</span>
               </li>
               <li className="flex items-start gap-2">
                 <span className="text-green-600 mt-0.5">✓</span>
-                <span>Strategic questions designed to test your objection skills</span>
+                <span>A graded ruling and coaching on every objection, plus a session review</span>
               </li>
             </ul>
           </div>
@@ -121,7 +135,7 @@ export function AIGeneratedMode({ onStartBattle, onBack }: AIGeneratedModeProps)
           </div>
 
           <p className="text-center text-xs text-gray-500 mt-6">
-            Scenario generation typically takes 5-10 seconds
+            Building the case and outline takes about 15–30 seconds
           </p>
         </div>
       </div>

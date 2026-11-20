@@ -1,5 +1,10 @@
 // Ruleset types
-export type RulesetType = 'FRE' | 'MOCK_TRIAL';
+export type RulesetType = 'FRE' | 'MOCK_TRIAL' | 'CUSTOM';
+
+export interface CustomRules {
+  name: string;
+  text: string;
+}
 
 export interface Rule {
   number: string;
@@ -207,4 +212,150 @@ export interface CaseBasedModeConfig {
 export interface AIGeneratedModeConfig {
   // No config needed - AI generates everything
   preferredScenarioType?: 'CIVIL' | 'CRIMINAL' | 'RANDOM';
+  examinationType?: ExaminationType;
+}
+
+
+// ===== Content engine v2: case file -> exam plan -> keyed exchanges =====
+
+export type ObjectionTarget = 'QUESTION' | 'ANSWER';
+
+export interface ObjectionType {
+  id: string;
+  name: string;
+  target: ObjectionTarget | 'EITHER';
+  rule: { FRE: string; MOCK_TRIAL: string };
+  description: string;
+  directOnly?: boolean; // e.g. leading
+  crossOnly?: boolean;  // e.g. beyond scope
+}
+
+export interface Exhibit {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export interface CaseWitness {
+  name: string;
+  role: string;
+  calledBy: string;
+  voice: 'MALE' | 'FEMALE';
+  background: string;
+  personalKnowledge: string[];
+  doesNotKnow: string[];
+  statement: string;
+}
+
+export interface CaseFile {
+  caption: string;
+  caseType: CaseType;
+  summary: string;
+  keyFacts: string[];
+  exhibits: Exhibit[];
+  witness: CaseWitness;
+  examinationType: ExaminationType;
+  examiningParty: string;
+}
+
+export interface PlannedIssue {
+  objectionId: string;
+  target: ObjectionTarget;
+}
+
+export interface ExamBeat {
+  id: number;
+  topic: string;
+  purpose: string;
+  plannedIssue: PlannedIssue | null;
+}
+
+export interface ExamPlan {
+  theory: string;
+  beats: ExamBeat[];
+}
+
+export interface IssueKey {
+  objectionId: string;
+  objectionName: string;
+  rule: string;
+  explanation: string;
+  colorableResponse: string;
+}
+
+export interface KeyedExchange {
+  id: string;
+  beatId: number;
+  question: string;
+  answer: string;
+  questionIssue: IssueKey | null;
+  answerIssue: IssueKey | null;
+  questionEntryId?: string;
+  answerEntryId?: string;
+}
+
+export type BattlePhase =
+  | 'PREPARING'
+  | 'QUESTION'
+  | 'ANSWER'
+  | 'OBJECTING'
+  | 'COUNSEL'
+  | 'REBUTTAL'
+  | 'RULING'
+  | 'RULED'
+  | 'ENDED';
+
+export interface CounselResponse {
+  stance: 'WITHDRAW' | 'REPHRASE' | 'ARGUE';
+  speech: string;
+}
+
+export interface Grade {
+  ruling: 'SUSTAINED' | 'OVERRULED';
+  spokenRuling: string;
+  shouldHaveObjected: boolean;
+  bestObjection: string;
+  rule: string;
+  scores: {
+    identification: number; // 0-4
+    citation: number;       // 0-2
+    argument: number;       // 0-2
+    rebuttal: number | null;// 0-2
+  };
+  total: number; // 0-10 normalized
+  feedback: string;
+  modelObjection: string;
+}
+
+export interface ObjectionRecord {
+  id: string;
+  exchangeId: string;
+  target: ObjectionTarget;
+  targetText: string;
+  objectionText: string;
+  counsel: CounselResponse;
+  rebuttalText?: string;
+  grade: Grade;
+}
+
+export interface MissedIssue {
+  exchangeId: string;
+  target: ObjectionTarget;
+  text: string;
+  issue: IssueKey;
+}
+
+export interface BattleSessionV2 {
+  id: string;
+  mode: ExaminationMode;
+  ruleset: RulesetType;
+  customRules?: CustomRules;
+  startTime: Date;
+  caseFile: CaseFile | null;
+  plan: ExamPlan | null;
+  script?: ScriptedQA[];
+  transcript: TranscriptEntry[];
+  exchanges: KeyedExchange[];
+  objections: ObjectionRecord[];
+  missed: MissedIssue[];
 }
