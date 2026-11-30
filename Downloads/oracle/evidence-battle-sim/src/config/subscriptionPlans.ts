@@ -8,10 +8,11 @@ export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlan> = {
     interval: 'month',
     battlesPerMonth: null, // unlimited for AI-generated mode only
     features: [
-      'Unlimited AI-generated cases',
+      'Unlimited generated cases and examinations',
+      'All five witness types, direct and cross',
       'Typed objections and arguments',
       'Graded rulings with coaching',
-      'Mock Trial (Midlands) and FRE rules'
+      'AMTA Rules of Evidence'
     ]
   },
   PRO: {
@@ -21,26 +22,25 @@ export const SUBSCRIPTION_PLANS: Record<string, SubscriptionPlan> = {
     interval: 'month',
     battlesPerMonth: null, // unlimited for all modes
     features: [
-      'Everything in Free, plus:',
-      'Voice mode: hear the examination, say “Objection!”, argue out loud',
-      'Use your own state or competition rules',
-      'Case-based mode (your case facts)',
-      'Scripted mode (your own Q&A)'
+      'Everything in Free',
+      'Voice mode: hear the examination and argue out loud',
+      'Upload your own rules of evidence',
+      'Practice on your own competition case',
+      'Practice on your own scripts'
     ],
     stripeProductId: 'prod_TIaOju6YqJMJA8',
     stripePriceId: 'price_1SLzDnJZP5hNG0tKt6mkci8J'
   },
   PREMIUM: {
     tier: 'PREMIUM',
-    name: 'Premium (Annual)',
+    name: 'Pro Annual',
     price: 19900, // $199/year (saves ~$40)
     interval: 'year',
     battlesPerMonth: null, // unlimited
     features: [
       'Everything in Pro',
-      'Annual billing (save 17%)',
-      'Priority email support',
-      'Early access to new features'
+      'Two months free with annual billing',
+      'Priority support'
     ],
     stripeProductId: 'prod_TIaQUoRZrumpq3',
     stripePriceId: 'price_1SLzFiJZP5hNG0tKLzKvEJtz'

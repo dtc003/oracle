@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { SUBSCRIPTION_PLANS, getPriceDisplay } from '../../config/subscriptionPlans';
+import { useState } from 'react';
+import { SUBSCRIPTION_PLANS } from '../../config/subscriptionPlans';
 import { createCheckoutSession } from '../../services/stripe';
 import { User, SubscriptionTier } from '../../types';
+import { BackLink, Page, Spinner } from '../ui';
 
 interface PricingPageProps {
   user: User | null;
@@ -11,229 +12,68 @@ interface PricingPageProps {
 export function PricingPage({ user, onClose }: PricingPageProps) {
   const [loading, setLoading] = useState<SubscriptionTier | null>(null);
   const [error, setError] = useState('');
+  const currentTier = user?.subscription.tier || 'FREE';
 
-  const handleUpgrade = async (tier: Exclude<SubscriptionTier, 'FREE'>) => {
+  const upgrade = async (tier: Exclude<SubscriptionTier, 'FREE'>) => {
     setLoading(tier);
     setError('');
-
     try {
-      // Allow anonymous users to purchase - they'll create account after payment
-      const { error: checkoutError } = await createCheckoutSession(
-        tier,
-        user?.id || 'anonymous',
-        user?.email || ''
-      );
-
-      if (checkoutError) {
-        setError(checkoutError);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to start checkout');
+      const { error: checkoutError } = await createCheckoutSession(tier, user?.id || 'anonymous', user?.email || '');
+      if (checkoutError) setError(checkoutError);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start checkout');
     } finally {
       setLoading(null);
     }
   };
 
-  const currentTier = user?.subscription.tier || 'FREE';
+  const plans = [SUBSCRIPTION_PLANS.FREE, SUBSCRIPTION_PLANS.PRO, SUBSCRIPTION_PLANS.PREMIUM];
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-navy-900 via-navy-800 to-gray-900 py-16 px-4">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="text-center mb-16">
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="mb-6 text-gray-200 hover:text-white flex items-center mx-auto transition-colors font-medium"
-            >
-              ← Back to App
-            </button>
-          )}
-          <h1 className="text-5xl sm:text-6xl font-black text-white mb-4">
-            Choose Your Plan
-          </h1>
-          <p className="text-xl text-gray-200 max-w-2xl mx-auto">
-            Start free, upgrade when you're ready for advanced features
-          </p>
-        </div>
+    <Page>
+      {onClose && <BackLink onClick={onClose} />}
+      <p className="eyebrow mb-3">Pricing</p>
+      <h1 className="max-w-2xl text-5xl leading-tight">Practice free. Go Pro to train the way you'll compete.</h1>
 
-        {error && (
-          <div className="max-w-2xl mx-auto mb-6 bg-red-50 border border-red-200 rounded-lg p-4 text-red-800">
-            {error}
-          </div>
-        )}
+      {error && <p className="mt-8 rounded-md border border-oxblood/30 bg-oxblood-tint px-4 py-3 text-sm text-oxblood">{error}</p>}
 
-        {/* Pricing Cards */}
-        <div className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto pt-4">
-          {/* Free Plan */}
-          <div className={`bg-white rounded-xl shadow-xl p-8 flex flex-col ${
-            currentTier === 'FREE' ? 'ring-4 ring-gold-500' : ''
-          }`}>
-            {currentTier === 'FREE' && (
-              <div className="bg-gold-500 text-white text-sm font-bold px-4 py-1 rounded-full self-start mb-4">
-                CURRENT PLAN
+      <div className="mt-12 grid gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3">
+        {plans.map(p => {
+          const current = currentTier === p.tier;
+          const featured = p.tier === 'PRO';
+          return (
+            <div key={p.tier} className={`flex flex-col p-8 ${featured ? 'bg-ink text-paper' : 'bg-surface'}`}>
+              <div className="flex items-center justify-between">
+                <p className={`eyebrow ${featured ? 'text-paper/60' : ''}`}>{p.name}</p>
+                {current && <span className={`text-[10px] font-semibold tracking-wide ${featured ? 'text-paper/70' : 'text-ink-muted'}`}>CURRENT PLAN</span>}
               </div>
-            )}
-
-            <h3 className="text-2xl font-black text-gray-900 mb-2">
-              {SUBSCRIPTION_PLANS.FREE.name}
-            </h3>
-            <div className="text-4xl font-black text-navy-700 mb-6">
-              {getPriceDisplay('FREE')}
-            </div>
-
-            <ul className="space-y-3 mb-8 flex-1">
-              {SUBSCRIPTION_PLANS.FREE.features.map((feature, idx) => (
-                <li key={idx} className="flex items-start">
-                  <span className="text-green-500 mr-2">✓</span>
-                  <span className="text-gray-700 text-sm">{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            <button
-              disabled
-              className="w-full bg-gray-200 text-gray-500 font-bold py-3 px-6 rounded-lg cursor-not-allowed"
-            >
-              {currentTier === 'FREE' ? 'Current Plan' : 'Free Forever'}
-            </button>
-          </div>
-
-          {/* Pro Plan */}
-          <div className={`bg-white rounded-xl shadow-xl p-8 flex flex-col relative ${
-            currentTier === 'PRO' ? 'ring-4 ring-gold-500' : 'md:scale-105'
-          }`}>
-            {currentTier !== 'PRO' && (
-              <div className="absolute -top-3 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-gold-500 to-gold-600 text-white text-xs font-bold px-5 py-1.5 rounded-full shadow-lg uppercase tracking-wide">
-                Most Popular
+              <p className="mt-6 font-serif text-5xl">
+                ${(p.price / 100).toFixed(p.price % 100 ? 2 : 0)}
+                <span className={`ml-1 font-sans text-sm ${featured ? 'text-paper/60' : 'text-ink-muted'}`}>/{p.interval}</span>
+              </p>
+              <ul className={`mt-8 flex-1 space-y-3 text-sm ${featured ? 'text-paper/85' : 'text-ink-soft'}`}>
+                {p.features.map(f => (
+                  <li key={f} className="flex gap-3">
+                    <svg className="mt-0.5 shrink-0" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 8.5l3 3 7-7" /></svg>
+                    {f}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-10">
+                {p.tier === 'FREE' ? (
+                  <button onClick={onClose} className="btn-secondary w-full py-3" disabled={!onClose}>{current ? 'Keep practicing' : 'Included'}</button>
+                ) : (
+                  <button onClick={() => upgrade(p.tier as Exclude<SubscriptionTier, 'FREE'>)} disabled={current || loading !== null}
+                    className={`btn w-full py-3 ${featured ? 'bg-paper text-ink hover:bg-white' : 'bg-ink text-paper hover:bg-ink-soft'}`}>
+                    {loading === p.tier ? <><Spinner /> Opening checkout</> : current ? 'Your plan' : `Choose ${p.name}`}
+                  </button>
+                )}
               </div>
-            )}
-
-            {currentTier === 'PRO' && (
-              <div className="bg-gold-500 text-white text-sm font-bold px-4 py-1 rounded-full self-start mb-4">
-                CURRENT PLAN
-              </div>
-            )}
-
-            <h3 className="text-2xl font-black text-gray-900 mb-2">
-              {SUBSCRIPTION_PLANS.PRO.name}
-            </h3>
-            <div className="text-4xl font-black text-navy-700 mb-6">
-              {getPriceDisplay('PRO')}
             </div>
-
-            <ul className="space-y-3 mb-8 flex-1">
-              {SUBSCRIPTION_PLANS.PRO.features.map((feature, idx) => (
-                <li key={idx} className="flex items-start">
-                  <span className="text-green-500 mr-2">✓</span>
-                  <span className="text-gray-700 text-sm">{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            <button
-              onClick={() => handleUpgrade('PRO')}
-              disabled={currentTier === 'PRO' || loading === 'PRO'}
-              className="w-full bg-gradient-to-r from-navy-700 to-navy-900 hover:from-navy-800 hover:to-black disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg disabled:cursor-not-allowed"
-            >
-              {loading === 'PRO'
-                ? 'Loading...'
-                : currentTier === 'PRO'
-                ? 'Current Plan'
-                : 'Upgrade to Pro'
-              }
-            </button>
-          </div>
-
-          {/* Premium Plan */}
-          <div className={`bg-white rounded-xl shadow-xl p-8 flex flex-col ${
-            currentTier === 'PREMIUM' ? 'ring-4 ring-gold-500' : ''
-          }`}>
-            {currentTier === 'PREMIUM' && (
-              <div className="bg-gold-500 text-white text-sm font-bold px-4 py-1 rounded-full self-start mb-4">
-                CURRENT PLAN
-              </div>
-            )}
-
-            <h3 className="text-2xl font-black text-gray-900 mb-2">
-              {SUBSCRIPTION_PLANS.PREMIUM.name}
-            </h3>
-            <div className="text-4xl font-black text-navy-700 mb-2">
-              {getPriceDisplay('PREMIUM')}
-            </div>
-            <p className="text-sm text-green-600 font-semibold mb-4">
-              Save 17% with annual billing
-            </p>
-
-            <ul className="space-y-3 mb-8 flex-1">
-              {SUBSCRIPTION_PLANS.PREMIUM.features.map((feature, idx) => (
-                <li key={idx} className="flex items-start">
-                  <span className="text-green-500 mr-2">✓</span>
-                  <span className="text-gray-700 text-sm">{feature}</span>
-                </li>
-              ))}
-            </ul>
-
-            <button
-              onClick={() => handleUpgrade('PREMIUM')}
-              disabled={currentTier === 'PREMIUM' || loading === 'PREMIUM'}
-              className="w-full bg-gradient-to-r from-gold-600 to-gold-700 hover:from-gold-700 hover:to-gold-800 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg disabled:cursor-not-allowed"
-            >
-              {loading === 'PREMIUM'
-                ? 'Loading...'
-                : currentTier === 'PREMIUM'
-                ? 'Current Plan'
-                : 'Upgrade to Premium'
-              }
-            </button>
-          </div>
-        </div>
-
-        {/* FAQ or additional info */}
-        <div className="max-w-3xl mx-auto mt-16 bg-white rounded-lg shadow-xl p-8">
-          <h2 className="text-2xl font-black text-gray-900 mb-6">
-            Frequently Asked Questions
-          </h2>
-
-          <div className="space-y-6">
-            <div>
-              <h3 className="font-bold text-gray-900 mb-2">
-                Can I cancel anytime?
-              </h3>
-              <p className="text-gray-700">
-                Yes! You can cancel your subscription at any time. You'll continue to have access until the end of your billing period.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="font-bold text-gray-900 mb-2">
-                What payment methods do you accept?
-              </h3>
-              <p className="text-gray-700">
-                We accept all major credit cards (Visa, Mastercard, American Express, Discover) through our secure Stripe integration.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="font-bold text-gray-900 mb-2">
-                What's the difference between scripted and case-based modes?
-              </h3>
-              <p className="text-gray-700">
-                Scripted mode lets you paste your own Q&A scripts (great for practicing specific scenarios). Case-based mode generates dynamic examinations based on case facts you provide. Both require a Pro or Premium subscription.
-              </p>
-            </div>
-
-            <div>
-              <h3 className="font-bold text-gray-900 mb-2">
-                Is the free tier really unlimited?
-              </h3>
-              <p className="text-gray-700">
-                Yes! The AI-generated scenario mode is completely free with unlimited use. This gives you full access to practice with random cases and objections.
-              </p>
-            </div>
-          </div>
-        </div>
+          );
+        })}
       </div>
-    </div>
+      <p className="mt-6 text-sm text-ink-muted">Secure checkout through Stripe. Cancel anytime from your account page.</p>
+    </Page>
   );
 }

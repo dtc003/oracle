@@ -14,8 +14,12 @@ import {
   ScriptedQA,
   CustomRules,
   PlannedIssue,
+  WitnessArchetype,
 } from '../types';
-import { getRuleset, getObjectionTypes, getObjectionType, ruleLabel } from './rules';
+import { AMTA_RULES_TEXT, AMTA_RULES_VERSION } from '../content/amtaRules';
+import { getObjectionTypes, getObjectionType, ruleLabel } from './rules';
+import { ARCHETYPES, structureFor } from '../content/examStructures';
+import { findExemplar } from '../content/exemplars';
 
 /* ------------------------------------------------------------------ */
 /* Transport                                                           */
@@ -46,8 +50,9 @@ async function callAI(opts: {
     try { msg = (await response.json()).error || msg; } catch { /* ignore */ }
     throw new Error(msg);
   }
-  const data = await response.json();
-  return data.content as string;
+  const text = await response.text();
+  if (text.includes('[[STREAM_ERROR]]')) throw new Error('The AI response was interrupted. Please try again.');
+  return text.trim();
 }
 
 async function callJSON<T>(opts: Parameters<typeof callAI>[0], validate: (v: unknown) => T, retries = 1): Promise<T> {
@@ -85,14 +90,15 @@ export interface RulesContext {
 
 function rulesBlock(ctx: RulesContext): string {
   if (ctx.ruleset === 'CUSTOM' && ctx.customRules?.text) {
-    return `GOVERNING RULES OF EVIDENCE: "${ctx.customRules.name}" (provided by the user; these are authoritative, cite their numbering):
+    return `GOVERNING RULES OF EVIDENCE: "${ctx.customRules.name}" (uploaded by the user; these are authoritative — cite their rule numbers, and if a concept below is numbered differently in these rules, use their number):
 """
-${ctx.customRules.text.slice(0, 60000)}
+${ctx.customRules.text.slice(0, 45000)}
 """`;
   }
-  const rs = getRuleset(ctx.ruleset);
-  return `GOVERNING RULES OF EVIDENCE: ${rs.name}
-${rs.rules.map(r => `Rule ${r.number} (${r.title}): ${r.text}`).join('\n')}`;
+  return `GOVERNING RULES OF EVIDENCE: American Mock Trial Association, Midlands Rules of Evidence (official text, updated ${AMTA_RULES_VERSION}). These are authoritative: apply them exactly, cite their rule numbers, and note where Midlands departs from the Federal Rules (e.g. Rule 611(b): the initial cross is not limited to the scope of direct). Unfair extrapolation is governed by the AMTA competition rulebook, not these rules.
+"""
+${AMTA_RULES_TEXT}
+"""`;
 }
 
 function objectionMenu(ctx: RulesContext): string {
@@ -108,7 +114,7 @@ Key facts:
 ${cf.keyFacts.map(f => `- ${f}`).join('\n')}
 Exhibits:
 ${cf.exhibits.map(e => `- ${e.id}: ${e.title} — ${e.description}`).join('\n') || '- none'}
-WITNESS: ${cf.witness.name}, ${cf.witness.role}, called by ${cf.witness.calledBy}
+WITNESS: ${cf.witness.name}, ${cf.witness.role} (${ARCHETYPES[cf.witness.archetype]?.label ?? 'witness'}), called by ${cf.witness.calledBy}
 Background: ${cf.witness.background}
 Personally knows: ${cf.witness.personalKnowledge.join('; ')}
 Does NOT personally know: ${cf.witness.doesNotKnow.join('; ')}
@@ -133,10 +139,15 @@ Always respond with a single JSON object and nothing else.`;
 
 export async function generateCaseFile(
   ctx: RulesContext,
-  opts: { caseType?: CaseType | 'RANDOM'; seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType } }
+  opts: {
+    archetype: WitnessArchetype;
+    caseType?: CaseType | 'RANDOM';
+    seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType };
+  }
 ): Promise<CaseFile> {
   const examType = ctx.examType;
   const seed = opts.seed;
+  const arch = ARCHETYPES[opts.archetype];
   const typeLine = seed
     ? `Build the case file from the user's case: type ${seed.caseType}; parties ${JSON.stringify(seed.parties)}; claims/charges: ${seed.claims}; facts: ${seed.keyFacts}. Stay faithful to these facts; fill gaps plausibly.`
     : opts.caseType && opts.caseType !== 'RANDOM'
@@ -146,7 +157,8 @@ export async function generateCaseFile(
   const prompt = `${typeLine}
 Settings vary widely (pick something fresh: e.g. a restaurant kitchen fire, a youth soccer injury, a cryptocurrency theft, a construction-site fall, a pharmacy error, a hit-and-run, a breach of a band's management contract, a burglary of a vintage guitar shop). Avoid famous cases and real people.
 
-Create a case file built for evidence practice. The witness's knowledge must include natural opportunities for hearsay (things others told them), things they did NOT see (so speculation and personal knowledge problems are real), at least one document or recording exhibit, and some character/prior-act information about a party.
+THE WITNESS must be a ${arch.label.toUpperCase()}: ${arch.witnessBrief}
+Design the case file for evidence practice with this witness: their knowledge should create natural openings for these problems: ${arch.naturalIssues.join(', ')}. Include things others told the witness, things the witness did NOT perceive, and at least one document or recording exhibit the witness can identify.${opts.archetype === 'EXPERT' ? ' Include the expert\'s CV highlights and written report as exhibits.' : ''}${opts.archetype === 'POLICE' ? ' Include the officer\'s incident report as an exhibit.' : ''}${opts.archetype === 'CHARACTER' ? ' Make a pertinent character trait of a party genuinely at issue (e.g. honesty in a fraud case, peacefulness in an assault case), and give the witness knowledge of some specific past acts.' : ''}
 The examination will be a ${examType} examination of this witness.
 
 Return JSON:
@@ -157,17 +169,17 @@ Return JSON:
  "keyFacts": ["6-9 specific facts with names, dates, times, places"],
  "exhibits": [{"id":"Exhibit 1","title":"...","description":"..."}],
  "witness": {
-   "name": "...", "role": "e.g. eyewitness, store manager, plaintiff", "calledBy": "party that calls this witness",
+   "name": "...", "role": "specific role, e.g. 'accident reconstructionist', 'store manager', 'responding officer'", "calledBy": "party that calls this witness",
    "voice": "MALE" | "FEMALE",
-   "background": "2 sentences",
-   "personalKnowledge": ["5-7 things the witness personally saw/heard/did"],
+   "background": "2-3 sentences${opts.archetype === 'EXPERT' ? ' including degrees, years of experience, and certifications' : ''}",
+   "personalKnowledge": ["5-8 things the witness personally saw/heard/did${opts.archetype === 'EXPERT' ? ' or reviewed/tested' : ''}"],
    "doesNotKnow": ["3-5 things the witness did not perceive but may have heard about or might guess at"],
-   "statement": "First-person sworn witness statement, 220-320 words, specific and consistent with the facts. Include at least one thing someone else told the witness."
+   "statement": "First-person sworn ${opts.archetype === 'EXPERT' ? 'report summary' : 'witness statement'}, 250-350 words, specific and consistent with the facts. Include at least one thing someone else told the witness."
  },
  "examiningParty": "${examType === 'DIRECT' ? 'the party who called the witness' : 'the opposing party'} (name it)"
 }`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 2200 }, v => {
+  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 2500 }, v => {
     const o = obj(v);
     const w = obj(o.witness);
     const cf: CaseFile = {
@@ -177,8 +189,9 @@ Return JSON:
       keyFacts: arr(o.keyFacts, x => str(x)).filter(Boolean),
       exhibits: arr(o.exhibits, x => { const e = obj(x); return { id: str(e.id, 'Exhibit'), title: str(e.title), description: str(e.description) }; }),
       witness: {
+        archetype: opts.archetype,
         name: str(w.name, 'The Witness'),
-        role: str(w.role, 'Witness'),
+        role: str(w.role, arch.label),
         calledBy: str(w.calledBy),
         voice: w.voice === 'MALE' ? 'MALE' : 'FEMALE',
         background: str(w.background),
@@ -195,22 +208,22 @@ Return JSON:
 }
 
 /* ------------------------------------------------------------------ */
-/* 2. Examination plan                                                 */
+/* 2. The whole examination, written up front                          */
 /* ------------------------------------------------------------------ */
 
-/** Pick which issues to plant. Weighted toward the student's weak spots if provided. */
-export function chooseIssues(ctx: RulesContext, beats: number, weakIds: string[] = []): PlannedIssue[] {
+/** Pick which issues to plant, weighted toward problems natural for this witness and the student's weak spots. */
+export function chooseIssues(ctx: RulesContext, archetype: WitnessArchetype, count: number, weakIds: string[] = []): PlannedIssue[] {
   const types = getObjectionTypes(ctx.ruleset, ctx.examType);
-  const count = Math.round(beats * 0.55); // ~55% of beats carry a problem; the rest are clean
+  const natural = ARCHETYPES[archetype].naturalIssues;
   const pool: string[] = [];
   types.forEach(t => {
-    const core = ['leading', 'hearsay', 'speculation', 'personal_knowledge', 'relevance', 'lay_opinion', 'compound', 'argumentative', 'narrative'].includes(t.id);
-    const w = (core ? 3 : 1) + (weakIds.includes(t.id) ? 3 : 0);
+    const w = (natural.includes(t.id) ? 4 : 1) + (weakIds.includes(t.id) ? 3 : 0);
     for (let i = 0; i < w; i++) pool.push(t.id);
   });
   const picked: PlannedIssue[] = [];
   const used = new Map<string, number>();
-  while (picked.length < count && pool.length) {
+  let guard = 0;
+  while (picked.length < count && pool.length && guard++ < 500) {
     const id = pool[Math.floor(Math.random() * pool.length)];
     if ((used.get(id) ?? 0) >= 2) continue;
     used.set(id, (used.get(id) ?? 0) + 1);
@@ -220,51 +233,6 @@ export function chooseIssues(ctx: RulesContext, beats: number, weakIds: string[]
   }
   return picked;
 }
-
-export async function generateExamPlan(ctx: RulesContext, cf: CaseFile, issues: PlannedIssue[], beats = 12): Promise<ExamPlan> {
-  const issueList = issues.map(i => {
-    const t = getObjectionType(i.objectionId)!;
-    return `- ${t.id} (${t.name}) in the ${i.target.toLowerCase()}`;
-  }).join('\n');
-
-  const prompt = `${caseBlock(cf)}
-
-Write the examining attorney's outline for this ${cf.examinationType.toLowerCase()} examination: exactly ${beats} beats in a logical order (${cf.examinationType === 'DIRECT'
-    ? 'introduce and accredit the witness, set the scene, walk through events chronologically, lay foundation for exhibits, close on the strongest point'
-    : 'short, controlled chapters that box in the witness, expose bias or lack of perception, and undercut the direct'}).
-
-Assign each of these planted problems to the ONE beat where it would arise most naturally (e.g. hearsay where the witness recounts what someone said; leading where counsel is impatient to reach a key fact; speculation where the witness didn't see something). Every other beat gets "plannedIssue": null. Do not place two problems in one beat.
-Problems to plant:
-${issueList || '(none)'}
-
-Return JSON:
-{
- "theory": "one sentence: what this examination is trying to prove",
- "beats": [{"id":1,"topic":"short title","purpose":"what fact this beat establishes","plannedIssue": {"objectionId":"...","target":"QUESTION"|"ANSWER"} | null}]
-}`;
-
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 1600 }, v => {
-    const o = obj(v);
-    const validIds = new Set(getObjectionTypes(ctx.ruleset, ctx.examType).map(t => t.id));
-    const bs: ExamBeat[] = arr(o.beats, (x, ) => {
-      const b = obj(x);
-      const pi = obj(b.plannedIssue);
-      const id = str(pi.objectionId);
-      return {
-        id: 0,
-        topic: str(b.topic),
-        purpose: str(b.purpose),
-        plannedIssue: id && validIds.has(id) ? { objectionId: id, target: pi.target === 'ANSWER' ? 'ANSWER' : 'QUESTION' } : null,
-      } as ExamBeat;
-    }).filter(b => b.topic).map((b, i) => ({ ...b, id: i + 1 }));
-    if (bs.length < 4) throw new Error('Plan too short');
-    return { theory: str(o.theory), beats: bs };
-  });
-}
-
-/* ------------------------------------------------------------------ */
-/* 3. Keyed exchange along the plan                                    */
-/* ------------------------------------------------------------------ */
 
 function parseIssue(v: unknown, ctx: RulesContext): IssueKey | null {
   if (!v || typeof v !== 'object') return null;
@@ -281,57 +249,97 @@ function parseIssue(v: unknown, ctx: RulesContext): IssueKey | null {
   };
 }
 
-export async function generateExchange(
+export async function generateExamination(
   ctx: RulesContext,
   cf: CaseFile,
-  plan: ExamPlan,
-  beat: ExamBeat,
-  transcript: TranscriptEntry[],
-  note?: string
-): Promise<KeyedExchange> {
-  const planned = beat.plannedIssue ? getObjectionType(beat.plannedIssue.objectionId) : null;
-  const plantLine = planned
-    ? `PLANT THIS PROBLEM: ${planned.name} (${planned.description}) in the ${beat.plannedIssue!.target.toLowerCase()}. Make it genuine and clear to a trained ear, but natural. Everything else about the exchange must be proper.`
-    : 'This exchange must be CLEAN: a proper question and a proper, responsive answer with no valid objection. (Opponents will try to object anyway — make it hold up.)';
+  issues: PlannedIssue[],
+  length = 14
+): Promise<ExamPlan> {
+  const archetype = cf.witness.archetype;
+  const structure = structureFor(archetype, cf.examinationType);
+  const exemplar = findExemplar(archetype, cf.examinationType);
+  const issueList = issues.map(i => {
+    const t = getObjectionType(i.objectionId)!;
+    return `- ${t.id} (${t.name}) in the ${i.target.toLowerCase()}`;
+  }).join('\n');
 
   const prompt = `${caseBlock(cf)}
 
-EXAMINATION THEORY: ${plan.theory}
-OUTLINE: ${plan.beats.map(b => `${b.id}. ${b.topic}`).join(' | ')}
-CURRENT BEAT ${beat.id}: ${beat.topic} — ${beat.purpose}
+Write the COMPLETE ${cf.examinationType.toLowerCase()} examination of this ${ARCHETYPES[archetype].label.toLowerCase()}, as a prepared trial attorney would actually conduct it: ${length} question-and-answer exchanges that build on each other.
 
-TRANSCRIPT SO FAR:
-${transcriptBlock(transcript)}
-${note ? `\nCOURT NOTE: ${note}\n` : ''}
-Write the next single question-and-answer exchange for this beat. It must follow naturally from the transcript (no repeating facts already covered unless planting "asked and answered"), and the witness may only know what the case file says they know (unless planting a personal-knowledge, speculation, or unfair-extrapolation problem).
-${plantLine}
-Answers are 1-4 sentences of natural speech.${cf.examinationType === 'CROSS' ? ' Cross questions are short and leading (that is proper on cross).' : ' Direct questions are open-ended (who/what/where/when/how/describe), unless planting leading.'}
+STRUCTURE (chapters, in order; give each 1-4 exchanges):
+${structure.map((c, i) => `${i + 1}. ${c}`).join('\n')}
+${exemplar ? `\nSTYLE MODEL — a real ${exemplar.examType.toLowerCase()} examination. Match its question form, pacing, transitions, and level of detail. Do NOT copy its facts:\n"""\n${exemplar.text.slice(0, 12000)}\n"""\n` : ''}
+CRAFT:
+- ${cf.examinationType === 'DIRECT'
+    ? 'Direct: open-ended questions (who, what, where, when, describe, explain), headline transitions between chapters ("Let\'s talk about the night of March 3rd."), looping key phrases from prior answers. The witness tells the story.'
+    : 'Cross: short, single-fact leading questions the witness must agree with, one fact per question, building each chapter to a point. Do not ask the ultimate question.'}
+- Each question follows from the previous answer. No exchange repeats a fact already established (unless planting asked-and-answered).
+- Answers are natural speech, 1-4 sentences${cf.examinationType === 'CROSS' ? ' (on cross usually short: "Yes." "That\'s right." with occasional pushback)' : ''}, and consistent with the case file. The witness only knows what the case file says (unless a planted problem requires otherwise).
+
+PLANTED PROBLEMS — place each exactly once, in the exchange where it would arise most naturally, never two in one exchange. Make each genuine and clear to a trained ear, but never cartoonish or announced. Every other exchange must be CLEAN (no sustainable objection).
+${issueList || '(none)'}
 
 Objection ids available:
 ${objectionMenu(ctx)}
 
 Return JSON:
 {
- "question": "...",
- "answer": "...",
- "questionIssue": null | {"objectionId":"...","rule":"rule number","explanation":"1-2 sentences why the question is objectionable","colorableResponse":"the best argument examining counsel could make in response, or 'none'"},
- "answerIssue": null | {same shape, about the answer}
+ "theory": "one sentence: what this examination is trying to prove",
+ "chapters": [{"id":1,"title":"short chapter title","purpose":"what it establishes"}],
+ "exchanges": [
+   {"chapter":1,"question":"...","answer":"...",
+    "questionIssue": null | {"objectionId":"...","rule":"rule number","explanation":"1-2 sentences why it is objectionable","colorableResponse":"best response for examining counsel, or 'none'"},
+    "answerIssue": null | {same shape}}
+ ]
 }
-Only list an issue if a competent judge would sustain the objection. If you planted a problem, it must appear in the matching issue field.`;
+Only fill an issue field if a competent judge would sustain the objection. Every planted problem must appear in the matching issue field.`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 900 }, v => {
+  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 7000 }, v => {
     const o = obj(v);
-    const q = str(o.question);
-    const a = str(o.answer);
-    if (!q || !a) throw new Error('Incomplete exchange');
-    return {
-      id: crypto.randomUUID(),
-      beatId: beat.id,
-      question: q.replace(/^Q[:.]\s*/i, ''),
-      answer: a.replace(/^A[:.]\s*/i, ''),
-      questionIssue: parseIssue(o.questionIssue, ctx),
-      answerIssue: parseIssue(o.answerIssue, ctx),
-    };
+    const beats: ExamBeat[] = arr(o.chapters, x => {
+      const c = obj(x);
+      return { id: Number(c.id) || 0, topic: str(c.title), purpose: str(c.purpose), plannedIssue: null } as ExamBeat;
+    }).filter(b => b.topic).map((b, i) => ({ ...b, id: i + 1 }));
+    const exchanges: KeyedExchange[] = arr(o.exchanges, x => {
+      const e = obj(x);
+      return {
+        id: crypto.randomUUID(),
+        beatId: Math.max(1, Math.min(beats.length || 1, Number(e.chapter) || 1)),
+        question: str(e.question).replace(/^Q[:.]\s*/i, ''),
+        answer: str(e.answer).replace(/^A[:.]\s*/i, ''),
+        questionIssue: parseIssue(e.questionIssue, ctx),
+        answerIssue: parseIssue(e.answerIssue, ctx),
+      };
+    }).filter(e => e.question && e.answer);
+    if (exchanges.length < Math.min(8, length)) throw new Error('Examination too short');
+    return { theory: str(o.theory), beats, exchanges };
+  }, 1);
+}
+
+/** After a sustained objection to a question, examining counsel rephrases. */
+export async function generateRephrase(
+  ctx: RulesContext,
+  cf: CaseFile,
+  ex: KeyedExchange,
+  ruling: string,
+  transcript: TranscriptEntry[]
+): Promise<KeyedExchange> {
+  const prompt = `${caseBlock(cf)}
+
+TRANSCRIPT SO FAR:
+${transcriptBlock(transcript)}
+
+The objection to this question was SUSTAINED (${ruling}): "${ex.question}"
+The witness had been about to answer: "${ex.answer}"
+
+Write examining counsel's properly rephrased question (fixing the problem) and the witness's answer, eliciting the same information in admissible form. The exchange must be CLEAN.
+Return JSON: {"question":"...","answer":"..."}`;
+  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 400 }, v => {
+    const o = obj(v);
+    const q = str(o.question), a = str(o.answer);
+    if (!q || !a) throw new Error('Incomplete rephrase');
+    return { id: crypto.randomUUID(), beatId: ex.beatId, question: q, answer: a, questionIssue: null, answerIssue: null };
   });
 }
 

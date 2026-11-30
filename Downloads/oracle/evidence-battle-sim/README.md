@@ -4,9 +4,9 @@ Practice evidentiary objections the way they happen in trial: listen to an exami
 
 ## How a session works
 
-1. **Case file.** The AI drafts a full case: facts, exhibits, and the witness's sworn statement, including what the witness does and doesn't personally know. Case-Based mode builds this from your own facts.
-2. **Examination plan.** Examining counsel outlines 12 beats, and a mix of evidentiary problems is planted where they'd naturally arise (about 55% of beats; the rest are clean). This plan is the **answer key**. Problem types you've missed before get planted more often.
-3. **The examination.** Each question is generated along the plan, with the full transcript as context, so the examination builds the way a real one does. The question comes first, so you can object to it before it's answered. Then the answer comes, and you can object to that.
+1. **Case file.** The AI drafts a full case built around the witness type you pick (lay eyewitness, party, character, expert, police officer): facts, exhibits, and the witness's sworn statement, including what the witness does and doesn't personally know. "Your case" mode builds it from your own facts.
+2. **The whole examination, written up front.** Counsel writes the complete direct or cross (about 14 exchanges), following that witness type's chapter structure (`src/content/examStructures.ts`). Evidentiary problems are planted where they'd naturally arise, in about half the exchanges; the rest are clean. The planted problems are the **answer key**. Problem types you've missed before get planted more often.
+3. **The examination plays out.** The question comes first, so you can object to it before it's answered. Then the answer comes, and you can object to that. If an objection to a question is sustained, counsel rephrases.
 4. **Objection → argument → ruling.** Opposing counsel responds the way a real attorney would: withdraws, rephrases, or argues. You can rebut. The judge rules against the answer key and grades you on the right ground (0–4), rule citation (0–2), argument (0–2), and rebuttal (0–2), then gives a model objection.
 5. **Session review.** Shows your catch rate, what you let in, unnecessary objections, and your results by objection type.
 
@@ -18,10 +18,12 @@ Practice evidentiary objections the way they happen in trial: listen to an exami
 |---|---|
 | AI-generated cases, typed objections and arguments, graded rulings, session review | Voice mode, your own rules of evidence (paste or upload), Case-Based mode, Scripted mode |
 
-## Rulesets
-- **Mock Trial (Midlands)**: the default. FRE-style numbering plus mock-trial objections such as unfair extrapolation. *The rule text is currently a teaching paraphrase; swap in the official Midlands text in `src/services/rules.ts`.*
-- **Federal Rules of Evidence**
-- **Your Rules (Pro)**: paste or upload a state's or competition's rules (.txt or .md). They become authoritative for the case, counsel, and judge.
+## Rules of evidence
+- **AMTA Rules of Evidence**: the default. *The rule text is currently a teaching paraphrase; swap in the official text in `src/services/rules.ts`.*
+- **Upload your rules (Pro)**: upload a PDF (parsed in the browser with pdf.js), .txt, or .md. It becomes the authority for the case, counsel, and judge.
+
+## Example examinations
+Add real sample examinations to `src/content/exemplars/index.ts`. The generator uses the closest match by witness type and direct/cross as a style model (structure, pacing, question form). It never copies the facts.
 
 ## Architecture
 
@@ -30,7 +32,7 @@ src/services/ai.ts      content engine: case file → plan → keyed exchanges �
 src/services/rules.ts   rulesets + objection taxonomy (ids, targets, rule numbers)
 src/services/voice.ts   TTS playback, "objection" wake word, mic recording + transcription
 src/hooks/useBattle.ts  session state machine (PREPARING → QUESTION → ANSWER → OBJECTING → COUNSEL → REBUTTAL → RULING → RULED → ENDED)
-api/ai.ts               OpenAI chat (JSON mode), edge
+api/ai.ts               OpenAI chat (JSON mode), streamed so long generations don't hit the edge timeout
 api/tts.ts              OpenAI text-to-speech, edge
 api/transcribe.ts       OpenAI speech-to-text, edge
 api/claim-checkout-session.ts  links a paid Stripe checkout to the new account (server-side)

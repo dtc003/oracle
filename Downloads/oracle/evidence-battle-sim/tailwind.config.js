@@ -1,42 +1,21 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    "./index.html",
-    "./src/**/*.{js,ts,jsx,tsx}",
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       colors: {
-        navy: {
-          50: '#f0f4f8',
-          100: '#d9e2ec',
-          200: '#bcccdc',
-          300: '#9fb3c8',
-          400: '#829ab1',
-          500: '#627d98',
-          600: '#486581',
-          700: '#334e68',
-          800: '#243b53',
-          900: '#102a43',
-          950: '#0a1929',
-        },
-        gold: {
-          50: '#fef9e7',
-          100: '#fcf0c3',
-          200: '#fae596',
-          300: '#f7d968',
-          400: '#f5ce42',
-          500: '#f2c41d',
-          600: '#d9ad15',
-          700: '#b8900d',
-          800: '#977306',
-          900: '#765700',
-        },
+        paper: '#F5F3EE',      // page background
+        surface: '#FFFFFF',
+        ink: { DEFAULT: '#151513', soft: '#3A3935', muted: '#75726B', faint: '#A39F96' },
+        line: { DEFAULT: '#E2DED5', strong: '#CFCAC0' },
+        oxblood: { DEFAULT: '#7A2121', dark: '#601818', tint: '#F6ECEA' },
+        verdict: { sustained: '#2E5B3C', 'sustained-tint': '#EAF1EC', overruled: '#8A5A12', 'overruled-tint': '#F7EFE2' },
       },
       fontFamily: {
-        serif: ['EB Garamond', 'serif'],
-        sans: ['Inter', 'sans-serif'],
+        serif: ['Newsreader', 'Georgia', 'serif'],
+        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
       },
+      letterSpacing: { eyebrow: '0.14em' },
     },
   },
   plugins: [],

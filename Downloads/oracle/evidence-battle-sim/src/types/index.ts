@@ -1,5 +1,7 @@
 // Ruleset types
-export type RulesetType = 'FRE' | 'MOCK_TRIAL' | 'CUSTOM';
+export type RulesetType = 'AMTA' | 'CUSTOM';
+
+export type WitnessArchetype = 'LAY' | 'PARTY' | 'CHARACTER' | 'EXPERT' | 'POLICE';
 
 export interface CustomRules {
   name: string;
@@ -207,12 +209,14 @@ export interface CaseBasedModeConfig {
   claims: string;
   keyFacts: string;
   examinationType: ExaminationType;
+  witnessType?: WitnessArchetype | 'RANDOM';
 }
 
 export interface AIGeneratedModeConfig {
   // No config needed - AI generates everything
   preferredScenarioType?: 'CIVIL' | 'CRIMINAL' | 'RANDOM';
   examinationType?: ExaminationType;
+  witnessType?: WitnessArchetype | 'RANDOM';
 }
 
 
@@ -224,7 +228,7 @@ export interface ObjectionType {
   id: string;
   name: string;
   target: ObjectionTarget | 'EITHER';
-  rule: { FRE: string; MOCK_TRIAL: string };
+  rule: string;
   description: string;
   directOnly?: boolean; // e.g. leading
   crossOnly?: boolean;  // e.g. beyond scope
@@ -237,6 +241,7 @@ export interface Exhibit {
 }
 
 export interface CaseWitness {
+  archetype: WitnessArchetype;
   name: string;
   role: string;
   calledBy: string;
@@ -273,6 +278,8 @@ export interface ExamBeat {
 export interface ExamPlan {
   theory: string;
   beats: ExamBeat[];
+  /** The complete examination, written up front. */
+  exchanges: KeyedExchange[];
 }
 
 export interface IssueKey {

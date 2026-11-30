@@ -7,7 +7,6 @@ import {
   CustomRules,
   ExaminationMode,
   ExaminationType,
-  ExamBeat,
   Grade,
   IssueKey,
   KeyedExchange,
@@ -17,15 +16,17 @@ import {
   ScriptedQA,
   TranscriptEntry,
   CourtRole,
+  WitnessArchetype,
 } from '../types';
+import { pickArchetype } from '../content/examStructures';
 import {
   RulesContext,
   analyzeExchange,
   chooseIssues,
   generateCaseFile,
   generateCounselResponse,
-  generateExamPlan,
-  generateExchange,
+  generateExamination,
+  generateRephrase,
   generateRulingAndGrade,
 } from '../services/ai';
 import {
@@ -51,7 +52,8 @@ export interface StartConfig {
   caseType?: CaseType | 'RANDOM';
   seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType };
   script?: ScriptedQA[];
-  beats?: number;
+  witnessType?: WitnessArchetype | 'RANDOM';
+  length?: number;
 }
 
 const WEAK_KEY = 'oracle.weakSpots';
@@ -95,7 +97,6 @@ export function useBattle() {
   const voiceRef = useRef(false);
   const beatIdx = useRef(0);
   const curRef = useRef<KeyedExchange | null>(null);
-  const prefetch = useRef<{ beat: number; p: Promise<KeyedExchange> } | null>(null);
   const analyses = useRef(new Map<string, Promise<{ questionIssue: IssueKey | null; answerIssue: IssueKey | null }>>());
   const listener = useRef<ObjectionListener | null>(null);
   const recording = useRef<Recording | null>(null);
@@ -153,20 +154,7 @@ export function useBattle() {
     return ex;
   };
 
-  const startPrefetch = (beatIndex: number, after: KeyedExchange) => {
-    const s = S.current;
-    if (!s?.plan || !s.caseFile || beatIndex >= s.plan.beats.length) { prefetch.current = null; return; }
-    const tx: TranscriptEntry[] = [
-      ...s.transcript,
-      { id: 'q', timestamp: new Date(), role: 'EXAMINING_COUNSEL', speaker: 'Examining Counsel', content: after.question, type: 'QUESTION' },
-      { id: 'a', timestamp: new Date(), role: 'WITNESS', speaker: 'Witness', content: after.answer, type: 'ANSWER' },
-    ];
-    const p = generateExchange(ctx(), s.caseFile, s.plan, s.plan.beats[beatIndex], tx);
-    p.catch(() => {});
-    prefetch.current = { beat: beatIndex, p };
-  };
-
-  const nextExchange = async (note?: string, cleanRetry = false) => {
+  const nextExchange = async (rephrase?: { ex: KeyedExchange; ruling: string }) => {
     const t = ++token.current;
     const s = S.current;
     if (!s) return;
@@ -175,22 +163,14 @@ export function useBattle() {
 
     let ex: KeyedExchange | null = null;
     try {
-      if (s.mode === 'SCRIPTED') {
+      if (rephrase && s.caseFile) {
+        setBusy(true);
+        setStatus('Counsel is rephrasing…');
+        ex = await generateRephrase(ctx(), s.caseFile, rephrase.ex, rephrase.ruling, s.transcript);
+      } else if (s.mode === 'SCRIPTED') {
         ex = scriptExchange(beatIdx.current);
-      } else if (s.plan && s.caseFile) {
-        if (beatIdx.current < s.plan.beats.length) {
-          setBusy(true);
-          setStatus('Counsel is preparing the next question…');
-          const usePrefetch = !note && prefetch.current && prefetch.current.beat === beatIdx.current;
-          if (usePrefetch) {
-            ex = await prefetch.current!.p.catch(() => null);
-          }
-          if (!ex) {
-            const beat: ExamBeat = s.plan.beats[beatIdx.current];
-            ex = await generateExchange(ctx(), s.caseFile, s.plan, cleanRetry ? { ...beat, plannedIssue: null } : beat, s.transcript, note);
-          }
-          prefetch.current = null;
-        }
+      } else if (s.plan) {
+        ex = s.plan.exchanges[beatIdx.current] ?? null;
       }
     } catch (e) { return fail(e); }
     if (t !== token.current) return;
@@ -201,7 +181,6 @@ export function useBattle() {
     curRef.current = ex;
     setCurrent(ex);
     commit(s2 => ({ ...s2, exchanges: [...s2.exchanges, ex!] }));
-    if (s.mode !== 'SCRIPTED') startPrefetch(beatIdx.current + 1, ex);
     presentQuestion(ex);
   };
 
@@ -391,33 +370,41 @@ export function useBattle() {
     const ex = curRef.current!;
     const g = grade;
     const target = objRef.current.target;
-    prefetch.current = null; // the record changed; regenerate from here
     if (target === 'QUESTION') {
       if (g?.ruling === 'SUSTAINED') {
-        nextExchange(`The objection to "${ex.question}" was SUSTAINED (${g.bestObjection}). Examining counsel now rephrases properly and continues the same beat. The witness did not answer the prior question.`, true);
+        if (S.current?.mode === 'SCRIPTED') { beatIdx.current += 1; nextExchange(); }
+        else nextExchange({ ex, ruling: g.bestObjection });
       } else {
         presentAnswer(ex, true);
       }
     } else {
-      if (g?.ruling === 'SUSTAINED') {
-        beatIdx.current += 1;
-        nextExchange(`The answer "${ex.answer}" was STRICKEN. The jury was instructed to disregard it; do not rely on it.`);
-      } else {
-        beatIdx.current += 1;
-        nextExchange();
-      }
+      beatIdx.current += 1;
+      nextExchange();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [grade]);
 
   /* ------------ lifecycle ------------ */
 
+  /** Write the full examination for the current case file. Returns false if superseded. */
+  const buildExamination = async (t: number): Promise<boolean> => {
+    const c = cfg.current!;
+    const cf = S.current!.caseFile!;
+    setBusy(true);
+    setStatus('Counsel is preparing the examination. Read the case file while you wait.');
+    const length = c.length ?? 14;
+    const issues = chooseIssues(ctx(), cf.witness.archetype, Math.round(length * 0.5), loadWeak());
+    const plan = await generateExamination(ctx(), cf, issues, length);
+    if (t !== token.current) return false;
+    commit(x => ({ ...x, plan }));
+    return true;
+  };
+
   const start = useCallback(async (c: StartConfig) => {
     cfg.current = c;
     voiceRef.current = c.voice;
     setVoiceState(c.voice);
     beatIdx.current = 0;
-    prefetch.current = null;
     analyses.current.clear();
     curRef.current = null;
     setCurrent(null);
@@ -436,14 +423,11 @@ export function useBattle() {
     try {
       setBusy(true);
       setStatus(c.seed ? 'Building the case file from your facts…' : 'Drafting a fresh case file…');
-      const cf = await generateCaseFile(ctx(), { caseType: c.caseType, seed: c.seed });
+      const archetype = pickArchetype(c.witnessType);
+      const cf = await generateCaseFile(ctx(), { archetype, caseType: c.caseType, seed: c.seed });
       if (t !== token.current) return;
       commit(x => ({ ...x, caseFile: cf }));
-      setStatus('Counsel is outlining the examination…');
-      const beats = c.beats ?? 12;
-      const plan = await generateExamPlan(ctx(), cf, chooseIssues(ctx(), beats, loadWeak()), beats);
-      if (t !== token.current) return;
-      commit(x => ({ ...x, plan }));
+      if (!(await buildExamination(t))) return;
       setBusy(false);
       nextExchange();
     } catch (e) { fail(e); }
@@ -489,6 +473,11 @@ export function useBattle() {
     const s = S.current;
     if (!s) return;
     if (!s.caseFile && s.mode !== 'SCRIPTED') { start(cfg.current!); return; }
+    if (!s.plan && s.mode !== 'SCRIPTED') {
+      const t = ++token.current;
+      buildExamination(t).then(ok => { if (ok) { setBusy(false); nextExchange(); } }).catch(fail);
+      return;
+    }
     const p = phaseRef.current;
     if (p === 'COUNSEL') { setPhase('OBJECTING'); submitObjection(objRef.current.text); return; }
     if (p === 'RULING') { rule(rebuttal); return; }
