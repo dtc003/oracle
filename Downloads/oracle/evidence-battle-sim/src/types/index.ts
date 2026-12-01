@@ -175,6 +175,9 @@ export interface UserSubscription {
   status: SubscriptionStatus;
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
+  /** How Pro was granted: paid via Stripe, an allowlisted email domain, or a team access code. */
+  source?: 'stripe' | 'domain' | 'code';
+  accessCode?: string;
   currentPeriodStart?: Date;
   currentPeriodEnd?: Date;
   cancelAtPeriodEnd: boolean;

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ModeSelector } from './components/modes/ModeSelector';
 import { ScriptedMode } from './components/modes/ScriptedMode';
 import { CaseBasedMode } from './components/modes/CaseBasedMode';
@@ -21,7 +21,9 @@ import {
 import { onAuthChange, getCurrentUser, signOut } from './services/auth';
 import { canAccessMode, canUseVoice } from './config/subscriptionPlans';
 import { createPortalSession } from './services/stripe';
+import { claimAccess, emailQualifiesForAutoPro } from './services/entitlements';
 import { Page, Spinner, TopNav } from './components/ui';
+import { RedeemCode } from './components/RedeemCode';
 
 type AppScreen = 'HOME' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
 
@@ -30,6 +32,7 @@ function AppContent() {
   const getInitialScreen = (): AppScreen => {
     const path = window.location.pathname;
     if (path.includes('/signup-after-payment')) return 'SIGNUP_AFTER_PAYMENT';
+    if (path.includes('/success') || new URLSearchParams(window.location.search).get('session_id')) return 'SUCCESS';
     return 'HOME';
   };
 
@@ -44,37 +47,46 @@ function AppContent() {
   const tier = user?.subscription.tier || 'FREE';
   const voiceAllowed = canUseVoice(tier);
 
+  const refreshUser = useCallback(async () => {
+    try { setUser(await getCurrentUser()); } catch { /* ignore */ }
+  }, []);
+
   // Listen to auth state changes (but don't force navigation)
   useEffect(() => {
     const unsubscribe = onAuthChange(async (firebaseUser) => {
       if (firebaseUser) {
-        // User is signed in, fetch their data
         try {
-          const userData = await getCurrentUser();
-          setUser(userData);
+          setUser(await getCurrentUser());
         } catch (err) {
           console.error('Error loading user data:', err);
           setUser(null);
         }
       } else {
-        // User is signed out
         setUser(null);
       }
       setAuthLoading(false);
     });
-
     return () => unsubscribe();
   }, []);
 
-  // Detect Stripe checkout success redirect
+  // Auto-grant Pro once for allowlisted school/org email domains (e.g. byu.edu).
+  const autoClaimed = useRef(false);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('session_id')) {
-      setScreen('SUCCESS');
-      // Clear the URL parameter
-      window.history.replaceState({}, document.title, window.location.pathname);
+    if (!user || autoClaimed.current) return;
+    if (user.subscription.tier === 'FREE' && emailQualifiesForAutoPro(user.email)) {
+      autoClaimed.current = true;
+      claimAccess().then(r => { if (r.tier === 'PRO') refreshUser(); });
     }
-  }, []);
+  }, [user, refreshUser]);
+
+  // On the post-payment success page, the webhook may still be landing — poll briefly.
+  useEffect(() => {
+    if (screen !== 'SUCCESS') return;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    if (!user || user.subscription.tier !== 'FREE') return;
+    const timers = [1200, 3000, 6000].map(ms => setTimeout(refreshUser, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [screen, user, refreshUser]);
 
   const handleLogout = async () => {
     try {
@@ -190,11 +202,20 @@ function AppContent() {
                 </dl>
                 <div className="mt-8 flex flex-wrap gap-3">
                   {user.subscription.tier !== 'FREE'
-                    ? <button onClick={openPortal} className="btn-primary">Manage subscription</button>
+                    ? (user.subscription.source === 'stripe' || !user.subscription.source
+                        ? <button onClick={openPortal} className="btn-primary">Manage subscription</button>
+                        : <span className="btn-secondary cursor-default">Pro via {user.subscription.source === 'domain' ? 'school email' : 'team code'}</span>)
                     : <button onClick={() => setScreen('PRICING')} className="btn-primary">Upgrade to Pro</button>}
                   <button onClick={handleLogout} className="btn-secondary">Sign out</button>
                 </div>
                 {portalError && <p className="mt-4 text-sm text-oxblood">{portalError}</p>}
+                {user.subscription.tier === 'FREE' && (
+                  <div className="mt-10 border-t border-line pt-8">
+                    <p className="eyebrow mb-1">Team or school access</p>
+                    <p className="mb-4 text-sm text-ink-muted">On a team with an access code? Redeem it here to unlock Pro. BYU addresses unlock automatically.</p>
+                    <RedeemCode onGranted={refreshUser} />
+                  </div>
+                )}
               </>
             )}
           </Page>

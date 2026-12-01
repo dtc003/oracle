@@ -22,11 +22,18 @@ export const adminDb = (): Firestore => getFirestore(getApp());
 export const serverTimestamp = () => FieldValue.serverTimestamp();
 
 /** Verify the caller's Firebase ID token (Authorization: Bearer <token>) and return their uid. */
-export async function requireUid(req: { headers: Record<string, string | string[] | undefined> }): Promise<string> {
+export interface AuthToken { uid: string; email: string | null; emailVerified: boolean }
+
+/** Verify the caller's Firebase ID token and return uid, email, and whether the email is verified. */
+export async function requireToken(req: { headers: Record<string, string | string[] | undefined> }): Promise<AuthToken> {
   const h = req.headers['authorization'];
   const header = Array.isArray(h) ? h[0] : h;
   const token = header?.startsWith('Bearer ') ? header.slice(7) : '';
   if (!token) throw Object.assign(new Error('Not signed in'), { status: 401 });
   const decoded = await getAuth(getApp()).verifyIdToken(token);
-  return decoded.uid;
+  return { uid: decoded.uid, email: decoded.email ?? null, emailVerified: decoded.email_verified === true };
+}
+
+export async function requireUid(req: { headers: Record<string, string | string[] | undefined> }): Promise<string> {
+  return (await requireToken(req)).uid;
 }

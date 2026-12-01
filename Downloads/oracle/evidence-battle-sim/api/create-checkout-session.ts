@@ -28,8 +28,9 @@ export default async function handler(req: any, res: any) {
         }
       ],
       mode: 'subscription',
-      // Redirect to signup page after payment (not success page)
-      success_url: `${req.headers.origin || 'http://localhost:5173'}/signup-after-payment?session_id={CHECKOUT_SESSION_ID}`,
+      // Logged-in buyers return to a success page (the webhook upgrades their
+      // existing account); anonymous buyers go to the account-creation page.
+      success_url: `${req.headers.origin || 'http://localhost:5173'}/${userId && userId !== 'anonymous' ? 'success' : 'signup-after-payment'}?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${req.headers.origin || 'http://localhost:5173'}/pricing`,
       metadata: {
         userId: userId || 'anonymous',
