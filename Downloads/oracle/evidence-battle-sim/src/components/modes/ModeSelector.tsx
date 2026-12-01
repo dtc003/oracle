@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExaminationMode, RulesetType, User, CustomRules, CaseLaw } from '../../types';
 import { canAccessMode, canUseCustomRules, canUseCaseLaw } from '../../config/subscriptionPlans';
 import { extractPdfText } from '../../services/pdfText';
+import { AMTA_CASE_LAW_NAME, AMTA_CASE_LAW_TEXT } from '../../content/amtaCaseLaw';
 import { Option, Page, Section, Spinner } from '../ui';
 
 interface ModeSelectorProps {
@@ -90,6 +91,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
   const [lawText, setLawText] = useState(() => load('oracle.caseLawText'));
   const [lawParsing, setLawParsing] = useState('');
   const [lawError, setLawError] = useState('');
+  const [caseLawChoice, setCaseLawChoice] = useState<'none' | 'amta' | 'upload'>('none');
 
   const handleUpload = (kind: 'rules' | 'law') => async (f: File) => {
     const setBusy = kind === 'rules' ? setRulesParsing : setLawParsing;
@@ -109,9 +111,20 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
   };
 
   const clearLaw = () => { setLawName(''); setLawText(''); save('oracle.caseLawName', ''); save('oracle.caseLawText', ''); };
+  const pickCaseLaw = (c: 'none' | 'amta' | 'upload') => {
+    if ((c === 'amta' || c === 'upload') && !caseLawAllowed) return onUpgrade();
+    setCaseLawChoice(c);
+  };
 
   const needsUpgrade = (ruleset === 'CUSTOM' && !customAllowed) || !canAccessMode(mode, tier);
   const ready = ruleset === 'AMTA' || rulesText.length >= 500;
+
+  const caseLawPayload = (() => {
+    if (!caseLawAllowed) return undefined;
+    if (caseLawChoice === 'amta' && ruleset === 'AMTA') return { name: AMTA_CASE_LAW_NAME, text: AMTA_CASE_LAW_TEXT };
+    if (caseLawChoice === 'upload' && lawText.length >= 300) return { name: lawName || 'Case law', text: lawText };
+    return undefined;
+  })();
 
   const go = () => {
     if (needsUpgrade) return onUpgrade();
@@ -119,7 +132,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
       mode,
       ruleset,
       ruleset === 'CUSTOM' ? { name: rulesName || 'Uploaded rules', text: rulesText } : undefined,
-      caseLawAllowed && lawText.length >= 300 ? { name: lawName || 'Case law', text: lawText } : undefined,
+      caseLawPayload,
     );
   };
 
@@ -151,13 +164,25 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
 
       <Section step="02" title="Case law" aside={<span className="text-sm text-ink-muted">Optional{caseLawAllowed ? '' : ' · Pro'}</span>}>
         <p className="mb-4 max-w-2xl text-sm text-ink-muted">
-          Attach the controlling case law for your case as a PDF. Opposing counsel and the judge will treat it as binding precedent
-          and cite it by name when it bears on an objection. Leave this empty to rely on the rules alone.
+          Turn case law on and opposing counsel and the judge argue and rule using it, citing cases by name. A good rules
+          argument can still beat a case-law one — knowing when is the skill.
         </p>
-        <div className="card p-5">
-          <Uploader allowed={caseLawAllowed} onUpgrade={onUpgrade} name={lawName} text={lawText} busy={lawParsing} error={lawError}
-            hint="PDF, .txt, or .md — e.g. the case-law section of your case packet." onFile={handleUpload('law')} onClear={clearLaw} />
+        <div className={`grid gap-3 ${ruleset === 'AMTA' ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          <Option selected={caseLawChoice === 'none'} onClick={() => pickCaseLaw('none')} title="Rules only"
+            description="Bare-bones. Objections under the rules, no case law." />
+          {ruleset === 'AMTA' && (
+            <Option selected={caseLawChoice === 'amta'} onClick={() => pickCaseLaw('amta')} title="AMTA case law" badge={caseLawAllowed ? undefined : 'PRO'}
+              description="The Midlands case law, applied to any case you practice." />
+          )}
+          <Option selected={caseLawChoice === 'upload'} onClick={() => pickCaseLaw('upload')} title="Upload your own" badge={caseLawAllowed ? undefined : 'PRO'}
+            description="Your state or circuit's case law as a PDF." />
         </div>
+        {caseLawChoice === 'upload' && caseLawAllowed && (
+          <div className="mt-4 card p-5">
+            <Uploader allowed={caseLawAllowed} onUpgrade={onUpgrade} name={lawName} text={lawText} busy={lawParsing} error={lawError}
+              hint="PDF, .txt, or .md — e.g. the case-law section of your case packet." onFile={handleUpload('law')} onClear={clearLaw} />
+          </div>
+        )}
       </Section>
 
       <Section step="03" title="Practice">
