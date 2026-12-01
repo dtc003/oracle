@@ -16,5 +16,11 @@ service cloud.firestore {
     match /checkoutClaims/{id} {
       allow read, write: if false;
     }
+    match /feedback/{id} {
+      allow read, write: if false; // written only by the server (Admin SDK)
+    }
+    match /accessCodes/{code} {
+      allow read, write: if false; // server-only
+    }
   }
 }

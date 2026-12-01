@@ -7,6 +7,7 @@ import { wakeWordSupported } from '../services/voice';
 import { getRuleset } from '../services/rules';
 import { ARCHETYPES } from '../content/examStructures';
 import { Spinner, Wordmark } from './ui';
+import { FeedbackWidget } from './FeedbackWidget';
 
 interface BattleArenaProps {
   onExit: () => void;
@@ -271,6 +272,7 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
           </div>
         </div>
       )}
+      <FeedbackWidget />
     </div>
   );
 }

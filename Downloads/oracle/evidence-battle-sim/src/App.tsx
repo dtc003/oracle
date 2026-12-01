@@ -25,6 +25,7 @@ import { createPortalSession } from './services/stripe';
 import { claimAccess, emailQualifiesForAutoPro } from './services/entitlements';
 import { Page, Spinner, TopNav } from './components/ui';
 import { RedeemCode } from './components/RedeemCode';
+import { FeedbackWidget } from './components/FeedbackWidget';
 
 type AppScreen = 'HOME' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
 
@@ -233,6 +234,7 @@ function AppContent() {
       <TopNav user={user} onHome={() => setScreen('HOME')} onAccount={() => setScreen('ACCOUNT')} onSignIn={() => setScreen('AUTH')}
         onPricing={() => setScreen('PRICING')} onSignOut={handleLogout} />
       {body}
+      <FeedbackWidget email={user?.email} />
       <footer className="mx-auto max-w-6xl border-t border-line px-6 py-8 text-xs text-ink-muted">
         Objection Oracle is a training tool. Rulings are for practice and are not legal advice.
       </footer>
