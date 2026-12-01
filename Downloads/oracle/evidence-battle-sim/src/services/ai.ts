@@ -93,7 +93,11 @@ export interface RulesContext {
 /** Controlling authority the user attached, injected into every prompt. */
 function caseLawBlock(ctx: RulesContext): string {
   if (!ctx.caseLaw?.text) return '';
-  return `\n\nCONTROLLING CASE LAW for this case, provided by the user as authority. Treat it as binding precedent for this trial. When it bears on an objection, a response, or a ruling, apply it and cite the case by name. Do not invent holdings beyond what the text supports:\n"""\n${ctx.caseLaw.name ? `[${ctx.caseLaw.name}]\n` : ''}${ctx.caseLaw.text.slice(0, 30000)}\n"""`;
+  return `\n\nCASE LAW for this case, provided by the user as persuasive authority. How to weigh it:
+- It may extend, refine, or even override the plain text of the rules of evidence when it is squarely on point.
+- BUT a good-faith, well-reasoned argument grounded in the rules of evidence is itself very compelling and may defeat a case-law argument, especially where the case is distinguishable, is dicta, or is stretched beyond its facts.
+- Reward the better-reasoned position. Neither the rules nor the case law is an automatic trump. Apply the authority honestly, never invent holdings beyond what the text supports, and name the case when you rely on it.
+"""\n${ctx.caseLaw.name ? `[${ctx.caseLaw.name}]\n` : ''}${ctx.caseLaw.text.slice(0, 30000)}\n"""`;
 }
 
 function systemFor(ctx: RulesContext): string {
@@ -188,7 +192,8 @@ Return JSON:
    "doesNotKnow": ["3-5 things the witness did not perceive but may have heard about or might guess at"],
    "statement": "First-person sworn ${opts.archetype === 'EXPERT' ? 'report summary' : 'witness statement'}, 250-350 words, specific and consistent with the facts. Include at least one thing someone else told the witness."
  },
- "examiningParty": "${examType === 'DIRECT' ? 'the party who called the witness' : 'the opposing party'} (name it)"
+ "examiningParty": "${examType === 'DIRECT' ? 'the party who called the witness' : 'the opposing party'} (name it)",
+ "caseLaw": "If the user's provided case materials contain case law, judicial opinions, or controlling authority, copy the relevant holdings verbatim here. Otherwise an empty string."
 }`;
 
   return callJSON({ system: systemFor(ctx), prompt, maxTokens: 2500 }, v => {
@@ -213,6 +218,7 @@ Return JSON:
       },
       examinationType: examType,
       examiningParty: str(o.examiningParty, 'counsel'),
+      embeddedCaseLaw: str(o.caseLaw),
     };
     if (!cf.summary || !cf.witness.statement || cf.keyFacts.length < 3) throw new Error('Incomplete case file');
     return cf;
@@ -406,7 +412,7 @@ CONFIDENTIAL ANSWER KEY: ${key
     ? `The ${target.toLowerCase()} IS objectionable: ${key.objectionName} (Rule ${key.rule}). ${key.explanation} Best available response: ${key.colorableResponse}`
     : `The ${target.toLowerCase()} is PROPER. No valid objection applies.`}
 
-You are the examining attorney responding to the objection, speaking to the judge. If the provided case law supports admissibility, cite it by name. Decide your stance like a skilled, ethical trial lawyer:
+You are the examining attorney responding to the objection, speaking to the judge. If the provided case law supports admissibility, cite it by name to strengthen your position — but a clean rules-based objection can still beat it, so do not overclaim. Decide your stance like a skilled, ethical trial lawyer:
 - If the objection is wrong or names the wrong ground: ARGUE. Explain concisely why it is proper; if the student named the wrong rule, point that out.
 - If the objection is right and there is a colorable response (hearsay exception or non-hearsay purpose, foundation is coming, relevance link, opened the door, etc.): ${pushHard ? 'ARGUE it firmly.' : 'ARGUE it, or REPHRASE if the response is weak.'}
 - If the objection is right and there is no real response: ${target === 'QUESTION' ? 'REPHRASE ("I\'ll rephrase, Your Honor.")' : 'WITHDRAW (e.g. "No objection to striking it, Your Honor.")'}.
@@ -453,7 +459,7 @@ ANSWER KEY (from the case designer): ${key
     : 'Proper — no valid objection.'}
 
 You are the presiding judge and also the student's evidence coach.
-RULING: Rule as a correct judge would under the governing rules. If controlling case law was provided and applies, follow it and name the case in your reasoning. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. If the student's stated ground is wrong but a different valid ground exists, a real judge would usually overrule the objection as stated — do so, and teach the right ground.
+RULING: Rule as a correct judge would under the governing rules. Weigh any provided case law as persuasive authority per the authority note: on-point case law can override the rules, but a sound good-faith rules argument can defeat a case-law argument. Credit the student for correctly invoking EITHER a rule or the case law, and especially for rebutting a case-law argument with a strong rules argument. Name any case you rely on. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. If the student's stated ground is wrong but a different valid ground exists, a real judge would usually overrule the objection as stated — do so, and teach the right ground.
 SPOKEN RULING: what you say from the bench, 1-2 short sentences ("Sustained. The answer is stricken." / "Overruled. It goes to his state of mind; you may answer.").
 GRADE the student:
 - identification 0-4: did they spot a real problem and name the correct ground? (4 correct ground; 2 right problem, imprecise label; 0 no valid problem or wrong ground)

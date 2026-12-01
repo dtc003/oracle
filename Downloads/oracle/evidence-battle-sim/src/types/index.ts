@@ -269,6 +269,8 @@ export interface CaseFile {
   witness: CaseWitness;
   examinationType: ExaminationType;
   examiningParty: string;
+  /** Case law / controlling authority found inside the user's own case materials (case-based mode). */
+  embeddedCaseLaw?: string;
 }
 
 export interface PlannedIssue {

@@ -99,13 +99,14 @@ export function useBattle() {
   const voiceRef = useRef(false);
   const beatIdx = useRef(0);
   const curRef = useRef<KeyedExchange | null>(null);
+  const autoLaw = useRef<CaseLaw | null>(null); // case law detected inside the user's own case materials
   const analyses = useRef(new Map<string, Promise<{ questionIssue: IssueKey | null; answerIssue: IssueKey | null }>>());
   const listener = useRef<ObjectionListener | null>(null);
   const recording = useRef<Recording | null>(null);
   const objRef = useRef({ target: 'QUESTION' as ObjectionTarget, text: '', counsel: null as CounselResponse | null });
 
   const setPhase = (p: BattlePhase) => { phaseRef.current = p; setPhaseState(p); };
-  const ctx = (): RulesContext => ({ ruleset: cfg.current!.ruleset, examType: cfg.current!.examType, customRules: cfg.current!.customRules, caseLaw: cfg.current!.caseLaw });
+  const ctx = (): RulesContext => ({ ruleset: cfg.current!.ruleset, examType: cfg.current!.examType, customRules: cfg.current!.customRules, caseLaw: cfg.current!.caseLaw ?? autoLaw.current ?? undefined });
 
   const commit = (fn: (s: BattleSessionV2) => BattleSessionV2) => {
     if (!S.current) return;
@@ -407,6 +408,7 @@ export function useBattle() {
     voiceRef.current = c.voice;
     setVoiceState(c.voice);
     beatIdx.current = 0;
+    autoLaw.current = null;
     analyses.current.clear();
     curRef.current = null;
     setCurrent(null);
@@ -429,6 +431,10 @@ export function useBattle() {
       const cf = await generateCaseFile(ctx(), { archetype, caseType: c.caseType, seed: c.seed });
       if (t !== token.current) return;
       commit(x => ({ ...x, caseFile: cf }));
+      if (!c.caseLaw && cf.embeddedCaseLaw && cf.embeddedCaseLaw.length > 120) {
+        autoLaw.current = { name: 'From your case materials', text: cf.embeddedCaseLaw };
+        commit(x => ({ ...x, caseLaw: autoLaw.current! }));
+      }
       if (!(await buildExamination(t))) return;
       setBusy(false);
       nextExchange();
