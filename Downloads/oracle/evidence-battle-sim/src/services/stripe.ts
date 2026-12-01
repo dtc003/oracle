@@ -48,19 +48,12 @@ export async function createCheckoutSession(
       })
     });
 
-    // Check if response is ok
-    if (!response.ok) {
-      // API not available (likely local dev without Vercel CLI)
-      console.error('API endpoint not available. Deploy to Vercel to enable payments.');
-      return { error: 'Payment system not available in local development. Please deploy to Vercel to test payments.' };
+    const data = await response.json().catch(() => ({}));
+
+    // Surface the server's real error (e.g. a test/live price mismatch).
+    if (!response.ok || data.error) {
+      return { error: data.error || `Checkout failed (${response.status}).` };
     }
-
-    const data = await response.json();
-
-    if (data.error) {
-      return { error: data.error };
-    }
-
     if (!data.url) {
       return { error: 'No checkout URL returned from server' };
     }
@@ -69,9 +62,9 @@ export async function createCheckoutSession(
     window.location.href = data.url;
 
     return {};
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Error creating checkout session:', error);
-    return { error: 'API not available. Deploy to Vercel to enable payments.' };
+    return { error: error instanceof Error ? error.message : 'Could not start checkout.' };
   }
 }
 

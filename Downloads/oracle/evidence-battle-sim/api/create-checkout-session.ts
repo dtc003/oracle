@@ -12,8 +12,23 @@ export default async function handler(req: any, res: any) {
   try {
     const { priceId, userId, userEmail, tier } = req.body;
 
-    if (!priceId || !tier) {
-      return res.status(400).json({ error: 'Missing required fields' });
+    // Prefer server-side env price IDs (so test/live prices are fixable without a code change).
+    const envPrice: Record<string, string | undefined> = {
+      PRO: process.env.STRIPE_PRICE_PRO,
+      PREMIUM: process.env.STRIPE_PRICE_PREMIUM,
+    };
+    const resolvedPrice = envPrice[tier] || priceId;
+
+    const secret = process.env.STRIPE_SECRET_KEY || '';
+    console.log('create-checkout-session:', {
+      tier,
+      usingEnvPrice: !!envPrice[tier],
+      hasPrice: !!resolvedPrice,
+      keyMode: secret.startsWith('sk_test') ? 'test' : secret.startsWith('sk_live') ? 'live' : 'unknown',
+    });
+
+    if (!resolvedPrice || !tier) {
+      return res.status(400).json({ error: 'Missing required fields (price or tier)' });
     }
 
     // Create Stripe checkout session
@@ -23,7 +38,7 @@ export default async function handler(req: any, res: any) {
       payment_method_types: ['card'],
       line_items: [
         {
-          price: priceId,
+          price: resolvedPrice,
           quantity: 1
         }
       ],
