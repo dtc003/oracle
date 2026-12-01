@@ -44,10 +44,12 @@ export default async function handler(req: any, res: any) {
     if (hook) {
       const stars = entry.rating ? ` ${'★'.repeat(entry.rating)}${'☆'.repeat(5 - entry.rating)}` : '';
       const who = entry.email || (uid ? `user ${uid.slice(0, 6)}` : 'anonymous');
+      const notify = `New Objection Oracle feedback${stars}\nFrom: ${who}${entry.page ? ` · ${entry.page}` : ''}\n\n${text}`.slice(0, 1900);
+      // content = Discord, text = Slack; sending both makes one payload work for either.
       void fetch(hook, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: `New Objection Oracle feedback${stars}\nFrom: ${who}${entry.page ? ` · ${entry.page}` : ''}\n\n${text}` }),
+        body: JSON.stringify({ content: notify, text: notify }),
       }).catch(() => {});
     }
 
