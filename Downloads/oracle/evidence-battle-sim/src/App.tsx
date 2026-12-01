@@ -142,7 +142,7 @@ function AppContent() {
   const handleCaseBasedStart = (config: CaseBasedModeConfig) => {
     start({
       mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, caseLaw, examType: config.examinationType, voice: voiceAllowed, witnessType: config.witnessType,
-      seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType },
+      seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType, materials: config.materials },
     });
     setScreen('BATTLE');
   };

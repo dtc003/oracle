@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { CaseType, ExaminationType, CaseBasedModeConfig, WitnessArchetype } from '../../types';
-import { BackLink, Option, Page, Section } from '../ui';
+import { extractPdfText } from '../../services/pdfText';
+import { BackLink, Option, Page, Section, Spinner } from '../ui';
 import { ExamTypePicker, WitnessPicker } from './WitnessPicker';
 
 interface CaseBasedModeProps {
@@ -37,9 +38,42 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
   const [claims, setClaims] = useState('');
   const [keyFacts, setKeyFacts] = useState('');
 
+  // Uploaded case packet
+  const [fileName, setFileName] = useState('');
+  const [materials, setMaterials] = useState('');
+  const [parsing, setParsing] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [manual, setManual] = useState(false);
+
+  const onFile = async (f: File) => {
+    setFileError('');
+    try {
+      let text = '';
+      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+        setParsing('Reading PDF…');
+        text = (await extractPdfText(f, (p, n) => setParsing(`Reading page ${p} of ${n}…`))).text;
+      } else {
+        text = await f.text();
+      }
+      if (text.trim().length < 200) throw new Error('We could not find enough text in that file. If it is a scanned PDF, try a text-based version.');
+      setFileName(f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
+      setMaterials(text);
+    } catch (e) {
+      setFileError(e instanceof Error ? e.message : 'Could not read that file.');
+    } finally {
+      setParsing('');
+    }
+  };
+
+  const clearFile = () => { setFileName(''); setMaterials(''); setFileError(''); };
+
+  const hasMaterials = materials.trim().length >= 200;
+  const canStart = hasMaterials || (manual && claims.trim() && keyFacts.trim());
+
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    onStartBattle({ caseType, parties, claims, keyFacts, examinationType, witnessType });
+    if (!canStart) return;
+    onStartBattle({ caseType, parties, claims, keyFacts, materials: hasMaterials ? materials : undefined, examinationType, witnessType });
   };
   const loadExample = () => {
     const ex = EXAMPLES[caseType];
@@ -50,39 +84,81 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
     <Page>
       <BackLink onClick={onBack} />
       <p className="eyebrow mb-3">Your case</p>
-      <h1 className="mb-10 text-4xl">Describe the case</h1>
+      <h1 className="mb-10 text-4xl">Bring your own case</h1>
 
       <form onSubmit={submit}>
-        <Section step="01" title="The case" aside={<button type="button" onClick={loadExample} className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink">Fill in an example</button>}>
-          <div className="mb-6 grid max-w-md grid-cols-2 gap-3">
-            <Option selected={caseType === 'CIVIL'} onClick={() => setCaseType('CIVIL')} title="Civil" />
-            <Option selected={caseType === 'CRIMINAL'} onClick={() => setCaseType('CRIMINAL')} title="Criminal" />
+        <Section step="01" title="Upload your case packet">
+          <p className="mb-4 max-w-2xl text-sm text-ink-muted">
+            Upload the case file (PDF, .txt, or .md) and the app reads it and builds the examination from the real parties,
+            facts, exhibits, and witness accounts — no retyping. Everything stays on your device until you start.
+          </p>
+          <div className="card p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                {parsing ? (
+                  <p className="flex items-center gap-2 text-sm text-ink-muted"><Spinner /> {parsing}</p>
+                ) : hasMaterials ? (
+                  <>
+                    <p className="truncate font-medium">{fileName}</p>
+                    <p className="text-sm text-ink-muted">{materials.length.toLocaleString()} characters read{materials.length > 60000 ? ' · first 60,000 used' : ''}</p>
+                  </>
+                ) : (
+                  <p className="text-sm text-ink-muted">No file yet. PDF works best for case packets.</p>
+                )}
+                {fileError && <p className="mt-1 text-sm text-oxblood">{fileError}</p>}
+              </div>
+              <div className="flex items-center gap-3">
+                {hasMaterials && !parsing && <button type="button" onClick={clearFile} className="btn-ghost">Remove</button>}
+                <label className="btn-secondary cursor-pointer">
+                  {hasMaterials ? 'Replace file' : 'Choose file'}
+                  <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden"
+                    onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
+                </label>
+              </div>
+            </div>
           </div>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
-              <label className="label">{caseType === 'CIVIL' ? 'Plaintiff' : 'Prosecution'}</label>
-              <input className="input" required value={caseType === 'CIVIL' ? parties.plaintiff : parties.prosecution}
-                onChange={e => setParties(p => caseType === 'CIVIL' ? { ...p, plaintiff: e.target.value } : { ...p, prosecution: e.target.value })} />
-            </div>
-            <div>
-              <label className="label">Defendant</label>
-              <input className="input" required value={parties.defendant} onChange={e => setParties(p => ({ ...p, defendant: e.target.value }))} />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label">{caseType === 'CIVIL' ? 'Claims' : 'Charges'}</label>
-              <input className="input" required value={claims} onChange={e => setClaims(e.target.value)} />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="label">Key facts</label>
-              <textarea className="input min-h-[160px]" required value={keyFacts} onChange={e => setKeyFacts(e.target.value)}
-                placeholder="One fact per line. The more specific, the better the examination." />
-            </div>
-          </div>
+          {!hasMaterials && (
+            <button type="button" onClick={() => setManual(m => !m)} className="mt-4 text-sm text-ink-muted underline underline-offset-4 hover:text-ink">
+              {manual ? 'Hide manual entry' : "Don't have a file? Enter the facts manually"}
+            </button>
+          )}
         </Section>
-        <Section step="02" title="Witness"><WitnessPicker value={witnessType} onChange={setWitnessType} /></Section>
-        <Section step="03" title="Examination"><ExamTypePicker value={examinationType} onChange={setExaminationType} /></Section>
-        <div className="flex justify-end border-t border-line pt-8">
-          <button type="submit" className="btn-primary px-6 py-3">Begin examination</button>
+
+        {!hasMaterials && manual && (
+          <Section step="02" title="Case facts" aside={<button type="button" onClick={loadExample} className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink">Fill in an example</button>}>
+            <div className="mb-6 grid max-w-md grid-cols-2 gap-3">
+              <Option selected={caseType === 'CIVIL'} onClick={() => setCaseType('CIVIL')} title="Civil" />
+              <Option selected={caseType === 'CRIMINAL'} onClick={() => setCaseType('CRIMINAL')} title="Criminal" />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div>
+                <label className="label">{caseType === 'CIVIL' ? 'Plaintiff' : 'Prosecution'}</label>
+                <input className="input" value={caseType === 'CIVIL' ? parties.plaintiff : parties.prosecution}
+                  onChange={e => setParties(p => caseType === 'CIVIL' ? { ...p, plaintiff: e.target.value } : { ...p, prosecution: e.target.value })} />
+              </div>
+              <div>
+                <label className="label">Defendant</label>
+                <input className="input" value={parties.defendant} onChange={e => setParties(p => ({ ...p, defendant: e.target.value }))} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="label">{caseType === 'CIVIL' ? 'Claims' : 'Charges'}</label>
+                <input className="input" value={claims} onChange={e => setClaims(e.target.value)} />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="label">Key facts</label>
+                <textarea className="input min-h-[160px]" value={keyFacts} onChange={e => setKeyFacts(e.target.value)}
+                  placeholder="One fact per line. The more specific, the better the examination." />
+              </div>
+            </div>
+          </Section>
+        )}
+
+        <Section step={!hasMaterials && manual ? '03' : '02'} title="Witness"><WitnessPicker value={witnessType} onChange={setWitnessType} /></Section>
+        <Section step={!hasMaterials && manual ? '04' : '03'} title="Examination"><ExamTypePicker value={examinationType} onChange={setExaminationType} /></Section>
+
+        <div className="flex items-center justify-end gap-4 border-t border-line pt-8">
+          {!canStart && <span className="text-sm text-ink-muted">Upload a file or enter the facts to continue.</span>}
+          <button type="submit" disabled={!canStart} className="btn-primary px-6 py-3">Begin examination</button>
         </div>
       </form>
     </Page>

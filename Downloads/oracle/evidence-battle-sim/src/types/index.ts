@@ -216,6 +216,8 @@ export interface CaseBasedModeConfig {
   };
   claims: string;
   keyFacts: string;
+  /** Raw text of an uploaded case packet; when present, the case is generated from it. */
+  materials?: string;
   examinationType: ExaminationType;
   witnessType?: WitnessArchetype | 'RANDOM';
 }

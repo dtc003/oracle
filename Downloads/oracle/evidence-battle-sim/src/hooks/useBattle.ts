@@ -52,7 +52,7 @@ export interface StartConfig {
   caseLaw?: CaseLaw;
   voice: boolean;
   caseType?: CaseType | 'RANDOM';
-  seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType };
+  seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType; materials?: string };
   script?: ScriptedQA[];
   witnessType?: WitnessArchetype | 'RANDOM';
   length?: number;

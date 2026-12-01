@@ -158,13 +158,15 @@ export async function generateCaseFile(
   opts: {
     archetype: WitnessArchetype;
     caseType?: CaseType | 'RANDOM';
-    seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType };
+    seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType; materials?: string };
   }
 ): Promise<CaseFile> {
   const examType = ctx.examType;
   const seed = opts.seed;
   const arch = ARCHETYPES[opts.archetype];
-  const typeLine = seed
+  const typeLine = seed?.materials && seed.materials.trim().length > 200
+    ? `Build the case file from the user's UPLOADED CASE MATERIALS below. Read them and extract the real parties, charges/claims, timeline, exhibits, and this witness's actual account. Stay faithful to the materials; do not invent material facts that contradict them. If the materials include case law, capture it in the caseLaw field.\nUPLOADED CASE MATERIALS:\n"""\n${seed.materials.slice(0, 60000)}\n"""`
+    : seed
     ? `Build the case file from the user's case: type ${seed.caseType}; parties ${JSON.stringify(seed.parties)}; claims/charges: ${seed.claims}; facts: ${seed.keyFacts}. Stay faithful to these facts; fill gaps plausibly.`
     : opts.caseType && opts.caseType !== 'RANDOM'
       ? `Invent an original ${opts.caseType.toLowerCase()} case.`
