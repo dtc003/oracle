@@ -16,7 +16,8 @@ import {
   CaseBasedModeConfig,
   AIGeneratedModeConfig,
   User,
-  CustomRules
+  CustomRules,
+  CaseLaw
 } from './types';
 import { onAuthChange, getCurrentUser, signOut } from './services/auth';
 import { canAccessMode, canUseVoice } from './config/subscriptionPlans';
@@ -39,6 +40,7 @@ function AppContent() {
   const [screen, setScreen] = useState<AppScreen>(getInitialScreen());
   const [selectedRuleset, setSelectedRuleset] = useState<RulesetType>('AMTA');
   const [customRules, setCustomRules] = useState<CustomRules | undefined>(undefined);
+  const [caseLaw, setCaseLaw] = useState<CaseLaw | undefined>(undefined);
   const [portalError, setPortalError] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -98,7 +100,8 @@ function AppContent() {
     }
   };
 
-  const handleModeSelect = (mode: ExaminationMode, ruleset: RulesetType, custom?: CustomRules) => {
+  const handleModeSelect = (mode: ExaminationMode, ruleset: RulesetType, custom?: CustomRules, law?: CaseLaw) => {
+    setCaseLaw(law);
     setSelectedRuleset(ruleset);
     setCustomRules(custom);
 
@@ -131,13 +134,13 @@ function AppContent() {
   };
 
   const handleScriptedStart = (script: ScriptedQA[]) => {
-    start({ mode: 'SCRIPTED', ruleset: selectedRuleset, customRules, examType: 'DIRECT', script, voice: voiceAllowed });
+    start({ mode: 'SCRIPTED', ruleset: selectedRuleset, customRules, caseLaw, examType: 'DIRECT', script, voice: voiceAllowed });
     setScreen('BATTLE');
   };
 
   const handleCaseBasedStart = (config: CaseBasedModeConfig) => {
     start({
-      mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, examType: config.examinationType, voice: voiceAllowed, witnessType: config.witnessType,
+      mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, caseLaw, examType: config.examinationType, voice: voiceAllowed, witnessType: config.witnessType,
       seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType },
     });
     setScreen('BATTLE');
@@ -145,7 +148,7 @@ function AppContent() {
 
   const handleAIGeneratedStart = (config: AIGeneratedModeConfig) => {
     start({
-      mode: 'AI_GENERATED', ruleset: selectedRuleset, customRules, voice: voiceAllowed,
+      mode: 'AI_GENERATED', ruleset: selectedRuleset, customRules, caseLaw, voice: voiceAllowed,
       examType: config.examinationType || 'DIRECT', caseType: config.preferredScenarioType || 'RANDOM', witnessType: config.witnessType,
     });
     setScreen('BATTLE');

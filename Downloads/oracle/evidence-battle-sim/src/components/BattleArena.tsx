@@ -205,7 +205,7 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
           <div className="min-w-0 flex-1 border-l border-line pl-6">
             <p className="truncate font-serif text-lg leading-tight">{cf?.caption || (session.mode === 'SCRIPTED' ? 'Scripted examination' : 'Preparing case…')}</p>
             <p className="truncate text-xs text-ink-muted">
-              {cf ? `${cf.examinationType === 'DIRECT' ? 'Direct' : 'Cross'} of ${cf.witness.name} · ${ARCHETYPES[cf.witness.archetype]?.label}` : 'Your script'} · {rulesetName}
+              {cf ? `${cf.examinationType === 'DIRECT' ? 'Direct' : 'Cross'} of ${cf.witness.name} · ${ARCHETYPES[cf.witness.archetype]?.label}` : 'Your script'} · {rulesetName}{session.caseLaw ? ` · Case law: ${session.caseLaw.name}` : ''}
             </p>
           </div>
           <div className="flex items-center gap-6">

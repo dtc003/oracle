@@ -13,6 +13,7 @@ import {
   TranscriptEntry,
   ScriptedQA,
   CustomRules,
+  CaseLaw,
   PlannedIssue,
   WitnessArchetype,
 } from '../types';
@@ -86,6 +87,17 @@ export interface RulesContext {
   ruleset: RulesetType;
   examType: ExaminationType;
   customRules?: CustomRules;
+  caseLaw?: CaseLaw;
+}
+
+/** Controlling authority the user attached, injected into every prompt. */
+function caseLawBlock(ctx: RulesContext): string {
+  if (!ctx.caseLaw?.text) return '';
+  return `\n\nCONTROLLING CASE LAW for this case, provided by the user as authority. Treat it as binding precedent for this trial. When it bears on an objection, a response, or a ruling, apply it and cite the case by name. Do not invent holdings beyond what the text supports:\n"""\n${ctx.caseLaw.name ? `[${ctx.caseLaw.name}]\n` : ''}${ctx.caseLaw.text.slice(0, 30000)}\n"""`;
+}
+
+function systemFor(ctx: RulesContext): string {
+  return ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx) + caseLawBlock(ctx);
 }
 
 function rulesBlock(ctx: RulesContext): string {
@@ -179,7 +191,7 @@ Return JSON:
  "examiningParty": "${examType === 'DIRECT' ? 'the party who called the witness' : 'the opposing party'} (name it)"
 }`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 2500 }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 2500 }, v => {
     const o = obj(v);
     const w = obj(o.witness);
     const cf: CaseFile = {
@@ -295,7 +307,7 @@ Return JSON:
 }
 Only fill an issue field if a competent judge would sustain the objection. Every planted problem must appear in the matching issue field.`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 7000 }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 7000 }, v => {
     const o = obj(v);
     const beats: ExamBeat[] = arr(o.chapters, x => {
       const c = obj(x);
@@ -335,7 +347,7 @@ The witness had been about to answer: "${ex.answer}"
 
 Write examining counsel's properly rephrased question (fixing the problem) and the witness's answer, eliciting the same information in admissible form. The exchange must be CLEAN.
 Return JSON: {"question":"...","answer":"..."}`;
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 400 }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 400 }, v => {
     const o = obj(v);
     const q = str(o.question), a = str(o.answer);
     if (!q || !a) throw new Error('Incomplete rephrase');
@@ -358,7 +370,7 @@ ${objectionMenu(ctx)}
 
 Identify whether a competent judge would sustain an objection to the question and/or the answer. Be strict: only flag genuine problems.
 Return JSON: {"questionIssue": null | {"objectionId","rule","explanation","colorableResponse"}, "answerIssue": null | {...}}`;
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 500, tier: 'fast' }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 500, tier: 'fast' }, v => {
     const o = obj(v);
     return { questionIssue: parseIssue(o.questionIssue, ctx), answerIssue: parseIssue(o.answerIssue, ctx) };
   });
@@ -394,7 +406,7 @@ CONFIDENTIAL ANSWER KEY: ${key
     ? `The ${target.toLowerCase()} IS objectionable: ${key.objectionName} (Rule ${key.rule}). ${key.explanation} Best available response: ${key.colorableResponse}`
     : `The ${target.toLowerCase()} is PROPER. No valid objection applies.`}
 
-You are the examining attorney responding to the objection, speaking to the judge. Decide your stance like a skilled, ethical trial lawyer:
+You are the examining attorney responding to the objection, speaking to the judge. If the provided case law supports admissibility, cite it by name. Decide your stance like a skilled, ethical trial lawyer:
 - If the objection is wrong or names the wrong ground: ARGUE. Explain concisely why it is proper; if the student named the wrong rule, point that out.
 - If the objection is right and there is a colorable response (hearsay exception or non-hearsay purpose, foundation is coming, relevance link, opened the door, etc.): ${pushHard ? 'ARGUE it firmly.' : 'ARGUE it, or REPHRASE if the response is weak.'}
 - If the objection is right and there is no real response: ${target === 'QUESTION' ? 'REPHRASE ("I\'ll rephrase, Your Honor.")' : 'WITHDRAW (e.g. "No objection to striking it, Your Honor.")'}.
@@ -402,7 +414,7 @@ Speak in 1-3 sentences, starting "Your Honor," — natural spoken courtroom lang
 
 Return JSON: {"stance":"ARGUE"|"REPHRASE"|"WITHDRAW","speech":"..."}`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 400 }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 400 }, v => {
     const o = obj(v);
     const stance = o.stance === 'REPHRASE' || o.stance === 'WITHDRAW' ? o.stance : 'ARGUE';
     const speech = str(o.speech);
@@ -441,7 +453,7 @@ ANSWER KEY (from the case designer): ${key
     : 'Proper — no valid objection.'}
 
 You are the presiding judge and also the student's evidence coach.
-RULING: Rule as a correct judge would under the governing rules. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. If the student's stated ground is wrong but a different valid ground exists, a real judge would usually overrule the objection as stated — do so, and teach the right ground.
+RULING: Rule as a correct judge would under the governing rules. If controlling case law was provided and applies, follow it and name the case in your reasoning. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. If the student's stated ground is wrong but a different valid ground exists, a real judge would usually overrule the objection as stated — do so, and teach the right ground.
 SPOKEN RULING: what you say from the bench, 1-2 short sentences ("Sustained. The answer is stricken." / "Overruled. It goes to his state of mind; you may answer.").
 GRADE the student:
 - identification 0-4: did they spot a real problem and name the correct ground? (4 correct ground; 2 right problem, imprecise label; 0 no valid problem or wrong ground)
@@ -454,7 +466,7 @@ MODEL OBJECTION: the one-line objection an expert would have made, or "No object
 Return JSON:
 {"ruling":"SUSTAINED"|"OVERRULED","spokenRuling":"...","shouldHaveObjected":true|false,"bestObjection":"name or 'None'","rule":"rule number or ''","scores":{"identification":0,"citation":0,"argument":0,"rebuttal":null},"feedback":"...","modelObjection":"..."}`;
 
-  return callJSON({ system: ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx), prompt, maxTokens: 700 }, v => {
+  return callJSON({ system: systemFor(ctx), prompt, maxTokens: 700 }, v => {
     const o = obj(v);
     const s = obj(o.scores);
     const rebuttal = s.rebuttal === null || s.rebuttal === undefined || !rebuttalText ? null : clamp(s.rebuttal, 0, 2);

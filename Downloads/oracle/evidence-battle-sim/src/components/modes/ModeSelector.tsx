@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { ExaminationMode, RulesetType, User, CustomRules } from '../../types';
-import { canAccessMode, canUseCustomRules } from '../../config/subscriptionPlans';
+import { ExaminationMode, RulesetType, User, CustomRules, CaseLaw } from '../../types';
+import { canAccessMode, canUseCustomRules, canUseCaseLaw } from '../../config/subscriptionPlans';
 import { extractPdfText } from '../../services/pdfText';
 import { Option, Page, Section, Spinner } from '../ui';
 
 interface ModeSelectorProps {
   user: User | null;
-  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules) => void;
+  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw) => void;
   onUpgrade: () => void;
   onLogin: () => void;
 }
@@ -20,44 +20,107 @@ const MODES: { id: ExaminationMode; title: string; description: string }[] = [
   { id: 'SCRIPTED', title: 'Your script', description: 'Paste a Q&A script, such as your own direct, and practice objecting to it.' },
 ];
 
+/** Pull text out of an uploaded PDF/txt/md file. */
+async function readFile(f: File, onProgress: (s: string) => void): Promise<{ name: string; text: string }> {
+  let text = '';
+  if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+    onProgress('Reading PDF…');
+    text = (await extractPdfText(f, (p, n) => onProgress(`Reading page ${p} of ${n}…`))).text;
+  } else {
+    text = await f.text();
+  }
+  const name = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  return { name, text };
+}
+
+/** A Pro-gated PDF/text uploader used for both the rules and the case-law slots. */
+function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, onClear }: {
+  allowed: boolean; onUpgrade: () => void; name: string; text: string; busy: string; error: string; hint: string;
+  onFile: (f: File) => void; onClear: () => void;
+}) {
+  if (!allowed) {
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <p className="text-sm text-ink-muted">This is part of Pro.</p>
+        <button onClick={onUpgrade} className="btn-primary">See Pro</button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="min-w-0">
+        {busy ? (
+          <p className="flex items-center gap-2 text-sm text-ink-muted"><Spinner /> {busy}</p>
+        ) : text ? (
+          <>
+            <p className="truncate font-medium">{name}</p>
+            <p className="text-sm text-ink-muted">{text.length.toLocaleString()} characters extracted{text.length > 30000 ? ' · the first 30,000 are used' : ''}</p>
+          </>
+        ) : (
+          <p className="text-sm text-ink-muted">{hint}</p>
+        )}
+        {error && <p className="mt-1 text-sm text-oxblood">{error}</p>}
+      </div>
+      <div className="flex items-center gap-3">
+        {text && !busy && <button onClick={onClear} className="btn-ghost">Remove</button>}
+        <label className="btn-secondary cursor-pointer">
+          {text ? 'Replace file' : 'Choose file'}
+          <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden"
+            onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProps) {
   const tier = user?.subscription.tier || 'FREE';
   const customAllowed = canUseCustomRules(tier);
+  const caseLawAllowed = canUseCaseLaw(tier);
+
   const [ruleset, setRuleset] = useState<RulesetType>('AMTA');
   const [mode, setMode] = useState<ExaminationMode>('AI_GENERATED');
+
   const [rulesName, setRulesName] = useState(() => load('oracle.customRulesName'));
   const [rulesText, setRulesText] = useState(() => load('oracle.customRulesText'));
-  const [parsing, setParsing] = useState('');
-  const [parseError, setParseError] = useState('');
+  const [rulesParsing, setRulesParsing] = useState('');
+  const [rulesError, setRulesError] = useState('');
 
-  const onFile = async (f: File) => {
-    setParseError('');
+  const [lawName, setLawName] = useState(() => load('oracle.caseLawName'));
+  const [lawText, setLawText] = useState(() => load('oracle.caseLawText'));
+  const [lawParsing, setLawParsing] = useState('');
+  const [lawError, setLawError] = useState('');
+
+  const handleUpload = (kind: 'rules' | 'law') => async (f: File) => {
+    const setBusy = kind === 'rules' ? setRulesParsing : setLawParsing;
+    const setErr = kind === 'rules' ? setRulesError : setLawError;
+    setErr('');
     try {
-      let text = '';
-      if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
-        setParsing('Reading PDF…');
-        const r = await extractPdfText(f, (p, n) => setParsing(`Reading page ${p} of ${n}…`));
-        text = r.text;
-      } else {
-        text = await f.text();
-      }
-      if (text.length < 500) throw new Error('We could not find much text in that file. If it is a scanned PDF, try a text-based version.');
-      const name = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
-      setRulesName(name); setRulesText(text);
-      save('oracle.customRulesName', name); save('oracle.customRulesText', text);
+      const { name, text } = await readFile(f, setBusy);
+      const min = kind === 'rules' ? 500 : 300;
+      if (text.length < min) throw new Error('We could not find enough text in that file. If it is a scanned PDF, try a text-based version.');
+      if (kind === 'rules') { setRulesName(name); setRulesText(text); save('oracle.customRulesName', name); save('oracle.customRulesText', text); }
+      else { setLawName(name); setLawText(text); save('oracle.caseLawName', name); save('oracle.caseLawText', text); }
     } catch (e) {
-      setParseError(e instanceof Error ? e.message : 'Could not read that file.');
+      setErr(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
-      setParsing('');
+      setBusy('');
     }
   };
+
+  const clearLaw = () => { setLawName(''); setLawText(''); save('oracle.caseLawName', ''); save('oracle.caseLawText', ''); };
 
   const needsUpgrade = (ruleset === 'CUSTOM' && !customAllowed) || !canAccessMode(mode, tier);
   const ready = ruleset === 'AMTA' || rulesText.length >= 500;
 
   const go = () => {
     if (needsUpgrade) return onUpgrade();
-    onSelectMode(mode, ruleset, ruleset === 'CUSTOM' ? { name: rulesName || 'Uploaded rules', text: rulesText } : undefined);
+    onSelectMode(
+      mode,
+      ruleset,
+      ruleset === 'CUSTOM' ? { name: rulesName || 'Uploaded rules', text: rulesText } : undefined,
+      caseLawAllowed && lawText.length >= 300 ? { name: lawName || 'Case law', text: lawText } : undefined,
+    );
   };
 
   return (
@@ -78,41 +141,26 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
           <Option selected={ruleset === 'CUSTOM'} onClick={() => setRuleset('CUSTOM')} title="Upload your rules" badge={customAllowed ? undefined : 'PRO'}
             description="Upload the rules PDF for your state or circuit. Every ruling will cite it." />
         </div>
-
         {ruleset === 'CUSTOM' && (
           <div className="mt-4 card p-5">
-            {!customAllowed ? (
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-sm text-ink-muted">Uploading your own rules is part of Pro.</p>
-                <button onClick={onUpgrade} className="btn-primary">See Pro</button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0">
-                  {parsing ? (
-                    <p className="flex items-center gap-2 text-sm text-ink-muted"><Spinner /> {parsing}</p>
-                  ) : rulesText ? (
-                    <>
-                      <p className="truncate font-medium">{rulesName}</p>
-                      <p className="text-sm text-ink-muted">{rulesText.length.toLocaleString()} characters extracted{rulesText.length > 45000 ? ' · the first 45,000 are used' : ''}</p>
-                    </>
-                  ) : (
-                    <p className="text-sm text-ink-muted">PDF, .txt, or .md. The file stays on your device.</p>
-                  )}
-                  {parseError && <p className="mt-1 text-sm text-oxblood">{parseError}</p>}
-                </div>
-                <label className="btn-secondary cursor-pointer">
-                  {rulesText ? 'Replace file' : 'Choose file'}
-                  <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden"
-                    onChange={e => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
-                </label>
-              </div>
-            )}
+            <Uploader allowed={customAllowed} onUpgrade={onUpgrade} name={rulesName} text={rulesText} busy={rulesParsing} error={rulesError}
+              hint="PDF, .txt, or .md. The file stays on your device." onFile={handleUpload('rules')} onClear={() => { setRulesName(''); setRulesText(''); save('oracle.customRulesName', ''); save('oracle.customRulesText', ''); }} />
           </div>
         )}
       </Section>
 
-      <Section step="02" title="Practice">
+      <Section step="02" title="Case law" aside={<span className="text-sm text-ink-muted">Optional{caseLawAllowed ? '' : ' · Pro'}</span>}>
+        <p className="mb-4 max-w-2xl text-sm text-ink-muted">
+          Attach the controlling case law for your case as a PDF. Opposing counsel and the judge will treat it as binding precedent
+          and cite it by name when it bears on an objection. Leave this empty to rely on the rules alone.
+        </p>
+        <div className="card p-5">
+          <Uploader allowed={caseLawAllowed} onUpgrade={onUpgrade} name={lawName} text={lawText} busy={lawParsing} error={lawError}
+            hint="PDF, .txt, or .md — e.g. the case-law section of your case packet." onFile={handleUpload('law')} onClear={clearLaw} />
+        </div>
+      </Section>
+
+      <Section step="03" title="Practice">
         <div className="grid gap-3 md:grid-cols-3">
           {MODES.map(m => (
             <Option key={m.id} selected={mode === m.id} onClick={() => setMode(m.id)} title={m.title} description={m.description}

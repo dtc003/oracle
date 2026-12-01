@@ -8,6 +8,11 @@ export interface CustomRules {
   text: string;
 }
 
+export interface CaseLaw {
+  name: string;
+  text: string;
+}
+
 export interface Rule {
   number: string;
   title: string;
@@ -360,6 +365,7 @@ export interface BattleSessionV2 {
   mode: ExaminationMode;
   ruleset: RulesetType;
   customRules?: CustomRules;
+  caseLaw?: CaseLaw;
   startTime: Date;
   caseFile: CaseFile | null;
   plan: ExamPlan | null;

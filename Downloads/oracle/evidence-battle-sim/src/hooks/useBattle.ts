@@ -5,6 +5,7 @@ import {
   CaseType,
   CounselResponse,
   CustomRules,
+  CaseLaw,
   ExaminationMode,
   ExaminationType,
   Grade,
@@ -48,6 +49,7 @@ export interface StartConfig {
   ruleset: RulesetType;
   examType: ExaminationType;
   customRules?: CustomRules;
+  caseLaw?: CaseLaw;
   voice: boolean;
   caseType?: CaseType | 'RANDOM';
   seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType };
@@ -103,7 +105,7 @@ export function useBattle() {
   const objRef = useRef({ target: 'QUESTION' as ObjectionTarget, text: '', counsel: null as CounselResponse | null });
 
   const setPhase = (p: BattlePhase) => { phaseRef.current = p; setPhaseState(p); };
-  const ctx = (): RulesContext => ({ ruleset: cfg.current!.ruleset, examType: cfg.current!.examType, customRules: cfg.current!.customRules });
+  const ctx = (): RulesContext => ({ ruleset: cfg.current!.ruleset, examType: cfg.current!.examType, customRules: cfg.current!.customRules, caseLaw: cfg.current!.caseLaw });
 
   const commit = (fn: (s: BattleSessionV2) => BattleSessionV2) => {
     if (!S.current) return;
@@ -411,7 +413,7 @@ export function useBattle() {
     setError('');
     setGrade(null); setCounsel(null);
     const s: BattleSessionV2 = {
-      id: crypto.randomUUID(), mode: c.mode, ruleset: c.ruleset, customRules: c.customRules, startTime: new Date(),
+      id: crypto.randomUUID(), mode: c.mode, ruleset: c.ruleset, customRules: c.customRules, caseLaw: c.caseLaw, startTime: new Date(),
       caseFile: null, plan: null, script: c.script, transcript: [], exchanges: [], objections: [], missed: [],
     };
     S.current = s;

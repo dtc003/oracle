@@ -76,6 +76,11 @@ export function canUseCustomRules(tier: SubscriptionPlan['tier']): boolean {
   return tier === 'PRO' || tier === 'PREMIUM';
 }
 
+/** Attaching case law / controlling authority is Pro. */
+export function canUseCaseLaw(tier: SubscriptionPlan['tier']): boolean {
+  return tier === 'PRO' || tier === 'PREMIUM';
+}
+
 /**
  * Check if user can start a battle (general check, not mode-specific)
  */
