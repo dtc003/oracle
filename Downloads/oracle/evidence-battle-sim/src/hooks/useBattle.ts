@@ -56,6 +56,7 @@ export interface StartConfig {
   script?: ScriptedQA[];
   witnessType?: WitnessArchetype | 'RANDOM';
   length?: number;
+  objectionDensity?: 'realistic' | 'loaded';
 }
 
 const WEAK_KEY = 'oracle.weakSpots';
@@ -396,8 +397,10 @@ export function useBattle() {
     setBusy(true);
     setStatus('Counsel is preparing the examination. Read the case file while you wait.');
     const length = c.length ?? 14;
-    const issues = chooseIssues(ctx(), cf.witness.archetype, Math.round(length * 0.5), loadWeak());
-    const plan = await generateExamination(ctx(), cf, issues, length);
+    const loaded = c.objectionDensity === 'loaded';
+    const ratio = loaded ? 0.72 : 0.45;
+    const issues = chooseIssues(ctx(), cf.witness.archetype, Math.round(length * ratio), loadWeak());
+    const plan = await generateExamination(ctx(), cf, issues, length, loaded);
     if (t !== token.current) return false;
     commit(x => ({ ...x, plan }));
     return true;

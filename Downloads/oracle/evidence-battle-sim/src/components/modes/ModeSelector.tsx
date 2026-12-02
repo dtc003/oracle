@@ -7,7 +7,7 @@ import { Option, Page, Section, Spinner } from '../ui';
 
 interface ModeSelectorProps {
   user: User | null;
-  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw) => void;
+  onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw, density?: 'realistic' | 'loaded') => void;
   onUpgrade: () => void;
   onLogin: () => void;
 }
@@ -81,6 +81,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
 
   const [ruleset, setRuleset] = useState<RulesetType>('AMTA');
   const [mode, setMode] = useState<ExaminationMode>('AI_GENERATED');
+  const [density, setDensity] = useState<'realistic' | 'loaded'>('realistic');
 
   const [rulesName, setRulesName] = useState(() => load('oracle.customRulesName'));
   const [rulesText, setRulesText] = useState(() => load('oracle.customRulesText'));
@@ -133,6 +134,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
       ruleset,
       ruleset === 'CUSTOM' ? { name: rulesName || 'Uploaded rules', text: rulesText } : undefined,
       caseLawPayload,
+      density,
     );
   };
 
@@ -191,6 +193,15 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
             <Option key={m.id} selected={mode === m.id} onClick={() => setMode(m.id)} title={m.title} description={m.description}
               badge={m.id === 'AI_GENERATED' ? 'FREE' : canAccessMode(m.id, tier) ? undefined : 'PRO'} />
           ))}
+        </div>
+      </Section>
+
+      <Section step="04" title="Objection density">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Option selected={density === 'realistic'} onClick={() => setDensity('realistic')} title="Realistic"
+            description="True to trial: plenty of clean questions, so knowing when not to object counts." />
+          <Option selected={density === 'loaded'} onClick={() => setDensity('loaded')} title="Loaded (drill)"
+            description="More objectionable questions, more clearly flagged — reps on spotting and naming objections." />
         </div>
       </Section>
 

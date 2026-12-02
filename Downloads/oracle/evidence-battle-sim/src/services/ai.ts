@@ -273,7 +273,8 @@ export async function generateExamination(
   ctx: RulesContext,
   cf: CaseFile,
   issues: PlannedIssue[],
-  length = 14
+  length = 14,
+  loaded = false
 ): Promise<ExamPlan> {
   const archetype = cf.witness.archetype;
   const structure = structureFor(archetype, cf.examinationType);
@@ -297,7 +298,9 @@ CRAFT:
 - Each question follows from the previous answer. No exchange repeats a fact already established (unless planting asked-and-answered).
 - Answers are natural speech, 1-4 sentences${cf.examinationType === 'CROSS' ? ' (on cross usually short: "Yes." "That\'s right." with occasional pushback)' : ''}, and consistent with the case file. The witness only knows what the case file says (unless a planted problem requires otherwise).
 
-PLANTED PROBLEMS — place each exactly once, in the exchange where it would arise most naturally, never two in one exchange. Make each genuine and clear to a trained ear, but never cartoonish or announced. Every other exchange must be CLEAN (no sustainable objection).
+PLANTED PROBLEMS — place each exactly once, in the exchange where it would arise most naturally, never two in one exchange. ${loaded
+    ? 'DRILL MODE: make each planted problem clear and recognizable — a well-trained student should be able to spot and name it. Keep them realistic, never cartoonish or announced, but do not bury them. The remaining exchanges stay clean.'
+    : 'Make each genuine and clear to a trained ear, but true-to-trial and never cartoonish or announced. Every other exchange must be CLEAN (no sustainable objection).'}
 ${issueList || '(none)'}
 
 Objection ids available:
@@ -401,7 +404,7 @@ export async function generateCounselResponse(
   transcript: TranscriptEntry[]
 ): Promise<CounselResponse> {
   const key = issueFor(ex, target);
-  const pushHard = Math.random() < 0.5;
+  const pushHard = Math.random() < 0.3;
   const prompt = `${cf ? caseBlock(cf) : `This is a ${ctx.examType.toLowerCase()} examination.`}
 
 TRANSCRIPT:
@@ -416,8 +419,8 @@ CONFIDENTIAL ANSWER KEY: ${key
 
 You are the examining attorney responding to the objection, speaking to the judge. If the provided case law supports admissibility, cite it by name to strengthen your position — but a clean rules-based objection can still beat it, so do not overclaim. Decide your stance like a skilled, ethical trial lawyer:
 - If the objection is wrong or names the wrong ground: ARGUE. Explain concisely why it is proper; if the student named the wrong rule, point that out.
-- If the objection is right and there is a colorable response (hearsay exception or non-hearsay purpose, foundation is coming, relevance link, opened the door, etc.): ${pushHard ? 'ARGUE it firmly.' : 'ARGUE it, or REPHRASE if the response is weak.'}
-- If the objection is right and there is no real response: ${target === 'QUESTION' ? 'REPHRASE ("I\'ll rephrase, Your Honor.")' : 'WITHDRAW (e.g. "No objection to striking it, Your Honor.")'}.
+- If the objection is right and there is a genuinely colorable response (hearsay exception or non-hearsay purpose, foundation is coming, relevance link, opened the door, etc.): ${pushHard ? 'ARGUE it.' : 'ARGUE only if the response is real; otherwise REPHRASE or concede.'}
+- If the objection is right and there is no real response: concede — ${target === 'QUESTION' ? 'REPHRASE ("I\'ll rephrase, Your Honor.")' : 'WITHDRAW (e.g. "No objection to striking it, Your Honor.")'}. Do not argue a losing point.
 Speak in 1-3 sentences, starting "Your Honor," — natural spoken courtroom language, cite a rule number only when it helps. Never reveal the answer key.
 
 Return JSON: {"stance":"ARGUE"|"REPHRASE"|"WITHDRAW","speech":"..."}`;
@@ -461,7 +464,7 @@ ANSWER KEY (from the case designer): ${key
     : 'Proper — no valid objection.'}
 
 You are the presiding judge and also the student's evidence coach.
-RULING: Rule as a correct judge would under the governing rules. Weigh any provided case law as persuasive authority per the authority note: on-point case law can override the rules, but a sound good-faith rules argument can defeat a case-law argument. Credit the student for correctly invoking EITHER a rule or the case law, and especially for rebutting a case-law argument with a strong rules argument. Name any case you rely on. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. If the student's stated ground is wrong but a different valid ground exists, a real judge would usually overrule the objection as stated — do so, and teach the right ground.
+RULING: Rule as a correct judge would under the governing rules. Weigh any provided case law as persuasive authority per the authority note: on-point case law can override the rules, but a sound good-faith rules argument can defeat a case-law argument. Credit the student for correctly invoking EITHER a rule or the case law, and especially for rebutting a case-law argument with a strong rules argument. Name any case you rely on. The answer key is strong evidence but you may depart from it if the arguments reveal it is wrong (e.g. a valid exception counsel raised). If counsel withdrew or rephrased, sustain. FAIRNESS: when the exchange IS objectionable per the answer key and the student's objection identifies that real problem, SUSTAIN — even if their label or rule number is imperfect — and teach the precise ground in your feedback. Overrule only when (a) the exchange is actually proper and the objection lacks merit, (b) counsel raised a genuine, applicable exception or response that truly defeats it, or (c) the student named a clearly wrong ground and missed the real problem entirely. Do NOT overrule a substantively correct objection on a technicality, and do not side with counsel just because counsel argued. On a close call where the objection is made in good faith on a real issue, lean toward sustaining.
 SPOKEN RULING: what you say from the bench, 1-2 short sentences ("Sustained. The answer is stricken." / "Overruled. It goes to his state of mind; you may answer.").
 GRADE the student:
 - identification 0-4: did they spot a real problem and name the correct ground? (4 correct ground; 2 right problem, imprecise label; 0 no valid problem or wrong ground)
