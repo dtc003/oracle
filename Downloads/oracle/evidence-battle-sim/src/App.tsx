@@ -189,7 +189,7 @@ function AppContent() {
       case 'SCRIPTED_SETUP':
         return <ScriptedMode onStartBattle={handleScriptedStart} onBack={handleBack} />;
       case 'CASE_BASED_SETUP':
-        return <CaseBasedMode onStartBattle={handleCaseBasedStart} onBack={handleBack} />;
+        return <CaseBasedMode onStartBattle={handleCaseBasedStart} onBack={handleBack} savedEnabled={!!user && voiceAllowed} />;
       case 'AI_GENERATED_SETUP':
         return <AIGeneratedMode onStartBattle={handleAIGeneratedStart} onBack={handleBack} />;
       case 'SUCCESS':

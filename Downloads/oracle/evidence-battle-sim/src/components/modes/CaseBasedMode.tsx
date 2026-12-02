@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CaseType, ExaminationType, CaseBasedModeConfig, WitnessArchetype } from '../../types';
 import { extractPdfText } from '../../services/pdfText';
+import { listSavedCases, getSavedCase, saveCase, deleteSavedCase, SavedCaseMeta } from '../../services/caseStore';
 import { BackLink, Option, Page, Section, Spinner } from '../ui';
 import { ExamTypePicker, WitnessPicker } from './WitnessPicker';
 
 interface CaseBasedModeProps {
   onStartBattle: (config: CaseBasedModeConfig) => void;
   onBack: () => void;
+  savedEnabled?: boolean;
 }
 
 const EXAMPLES = {
@@ -30,7 +32,7 @@ Defendant says he was at a friend's house at the time.`,
   },
 };
 
-export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
+export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBasedModeProps) {
   const [caseType, setCaseType] = useState<CaseType>('CIVIL');
   const [examinationType, setExaminationType] = useState<ExaminationType>('DIRECT');
   const [witnessType, setWitnessType] = useState<WitnessArchetype | 'RANDOM'>('LAY');
@@ -38,12 +40,22 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
   const [claims, setClaims] = useState('');
   const [keyFacts, setKeyFacts] = useState('');
 
-  // Uploaded case packet
+  // Uploaded / selected case packet
   const [fileName, setFileName] = useState('');
   const [materials, setMaterials] = useState('');
   const [parsing, setParsing] = useState('');
   const [fileError, setFileError] = useState('');
   const [manual, setManual] = useState(false);
+  const [fromSaved, setFromSaved] = useState(false);
+
+  // Saved cases library
+  const [saved, setSaved] = useState<SavedCaseMeta[]>([]);
+  const [savedError, setSavedError] = useState('');
+  const [loadingId, setLoadingId] = useState('');
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+
+  const refreshSaved = () => { if (savedEnabled) listSavedCases().then(setSaved).catch(() => {}); };
+  useEffect(refreshSaved, [savedEnabled]);
 
   const onFile = async (f: File) => {
     setFileError('');
@@ -58,6 +70,8 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
       if (text.trim().length < 200) throw new Error('We could not find enough text in that file. If it is a scanned PDF, try a text-based version.');
       setFileName(f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' '));
       setMaterials(text);
+      setFromSaved(false);
+      setSaveState('idle');
     } catch (e) {
       setFileError(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -65,7 +79,39 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
     }
   };
 
-  const clearFile = () => { setFileName(''); setMaterials(''); setFileError(''); };
+  const clearFile = () => { setFileName(''); setMaterials(''); setFileError(''); setFromSaved(false); setSaveState('idle'); };
+
+  const selectSaved = async (c: SavedCaseMeta) => {
+    setSavedError(''); setLoadingId(c.id);
+    try {
+      const full = await getSavedCase(c.id);
+      setMaterials(full.text);
+      setFileName(full.name);
+      setFromSaved(true);
+      setSaveState('saved');
+      if (full.caseType) setCaseType(full.caseType);
+    } catch (e) {
+      setSavedError(e instanceof Error ? e.message : 'Could not load that case.');
+    } finally {
+      setLoadingId('');
+    }
+  };
+
+  const doSave = async () => {
+    setSaveState('saving'); setSavedError('');
+    try {
+      await saveCase(fileName || 'Untitled case', materials, caseType);
+      setSaveState('saved');
+      refreshSaved();
+    } catch (e) {
+      setSaveState('idle');
+      setSavedError(e instanceof Error ? e.message : 'Could not save.');
+    }
+  };
+
+  const removeSaved = async (id: string) => {
+    try { await deleteSavedCase(id); setSaved(s => s.filter(c => c.id !== id)); } catch { /* ignore */ }
+  };
 
   const hasMaterials = materials.trim().length >= 200;
   const canStart = hasMaterials || (manual && claims.trim() && keyFacts.trim());
@@ -87,7 +133,35 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
       <h1 className="mb-10 text-4xl">Bring your own case</h1>
 
       <form onSubmit={submit}>
-        <Section step="01" title="Upload your case packet">
+        {savedEnabled && saved.length > 0 && (
+          <Section step="01" title="Your saved cases">
+            <div className="divide-y divide-line overflow-hidden rounded-lg border border-line">
+              {saved.map(c => (
+                <div key={c.id} className={`flex items-center justify-between gap-4 px-4 py-3 ${fromSaved && fileName === c.name ? 'bg-paper' : 'bg-surface'}`}>
+                  <button type="button" onClick={() => selectSaved(c)} className="min-w-0 flex-1 text-left">
+                    <p className="truncate font-medium text-ink">{c.name}</p>
+                    <p className="text-xs text-ink-muted">
+                      {c.caseType ? `${c.caseType === 'CRIMINAL' ? 'Criminal' : 'Civil'} · ` : ''}{c.charCount.toLocaleString()} chars
+                      {c.createdAt ? ` · saved ${new Date(c.createdAt).toLocaleDateString()}` : ''}
+                    </p>
+                  </button>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {loadingId === c.id ? <Spinner /> : (
+                      <button type="button" onClick={() => selectSaved(c)}
+                        className={`btn py-1.5 text-sm ${fromSaved && fileName === c.name ? 'bg-ink text-paper' : 'border border-line-strong text-ink hover:border-ink'}`}>
+                        {fromSaved && fileName === c.name ? 'Selected' : 'Use'}
+                      </button>
+                    )}
+                    <button type="button" onClick={() => removeSaved(c.id)} className="btn-ghost py-1.5 text-sm" aria-label="Delete">Delete</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {savedError && <p className="mt-2 text-sm text-oxblood">{savedError}</p>}
+          </Section>
+        )}
+
+        <Section step={savedEnabled && saved.length > 0 ? '02' : '01'} title="Upload your case packet">
           <p className="mb-4 max-w-2xl text-sm text-ink-muted">
             Upload the case file (PDF, .txt, or .md) and the app reads it and builds the examination from the real parties,
             facts, exhibits, and witness accounts — no retyping. Everything stays on your device until you start.
@@ -99,8 +173,8 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
                   <p className="flex items-center gap-2 text-sm text-ink-muted"><Spinner /> {parsing}</p>
                 ) : hasMaterials ? (
                   <>
-                    <p className="truncate font-medium">{fileName}</p>
-                    <p className="text-sm text-ink-muted">{materials.length.toLocaleString()} characters read{materials.length > 60000 ? ' · first 60,000 used' : ''}</p>
+                    <p className="truncate font-medium">{fileName}{fromSaved ? ' · from your saved cases' : ''}</p>
+                    <p className="text-sm text-ink-muted">{materials.length.toLocaleString()} characters{materials.length > 60000 ? ' · first 60,000 used' : ''}</p>
                   </>
                 ) : (
                   <p className="text-sm text-ink-muted">No file yet. PDF works best for case packets.</p>
@@ -108,7 +182,7 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
                 {fileError && <p className="mt-1 text-sm text-oxblood">{fileError}</p>}
               </div>
               <div className="flex items-center gap-3">
-                {hasMaterials && !parsing && <button type="button" onClick={clearFile} className="btn-ghost">Remove</button>}
+                {hasMaterials && !parsing && <button type="button" onClick={clearFile} className="btn-ghost">Clear</button>}
                 <label className="btn-secondary cursor-pointer">
                   {hasMaterials ? 'Replace file' : 'Choose file'}
                   <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden"
@@ -116,6 +190,18 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
                 </label>
               </div>
             </div>
+            {savedEnabled && hasMaterials && !fromSaved && (
+              <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                {saveState === 'saved' ? (
+                  <p className="text-sm text-verdict-sustained">Saved to your cases.</p>
+                ) : (
+                  <button type="button" onClick={doSave} disabled={saveState === 'saving'} className="btn-secondary py-2 text-sm">
+                    {saveState === 'saving' ? <><Spinner /> Saving</> : 'Save to my cases'}
+                  </button>
+                )}
+                <span className="text-xs text-ink-muted">Reuse this packet later without re-uploading.</span>
+              </div>
+            )}
           </div>
           {!hasMaterials && (
             <button type="button" onClick={() => setManual(m => !m)} className="mt-4 text-sm text-ink-muted underline underline-offset-4 hover:text-ink">
@@ -125,7 +211,7 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
         </Section>
 
         {!hasMaterials && manual && (
-          <Section step="02" title="Case facts" aside={<button type="button" onClick={loadExample} className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink">Fill in an example</button>}>
+          <Section title="Case facts" aside={<button type="button" onClick={loadExample} className="text-sm text-ink-muted underline underline-offset-4 hover:text-ink">Fill in an example</button>}>
             <div className="mb-6 grid max-w-md grid-cols-2 gap-3">
               <Option selected={caseType === 'CIVIL'} onClick={() => setCaseType('CIVIL')} title="Civil" />
               <Option selected={caseType === 'CRIMINAL'} onClick={() => setCaseType('CRIMINAL')} title="Criminal" />
@@ -153,11 +239,11 @@ export function CaseBasedMode({ onStartBattle, onBack }: CaseBasedModeProps) {
           </Section>
         )}
 
-        <Section step={!hasMaterials && manual ? '03' : '02'} title="Witness"><WitnessPicker value={witnessType} onChange={setWitnessType} /></Section>
-        <Section step={!hasMaterials && manual ? '04' : '03'} title="Examination"><ExamTypePicker value={examinationType} onChange={setExaminationType} /></Section>
+        <Section title="Witness"><WitnessPicker value={witnessType} onChange={setWitnessType} /></Section>
+        <Section title="Examination"><ExamTypePicker value={examinationType} onChange={setExaminationType} /></Section>
 
         <div className="flex items-center justify-end gap-4 border-t border-line pt-8">
-          {!canStart && <span className="text-sm text-ink-muted">Upload a file or enter the facts to continue.</span>}
+          {!canStart && <span className="text-sm text-ink-muted">Pick a saved case, upload a file, or enter the facts to continue.</span>}
           <button type="submit" disabled={!canStart} className="btn-primary px-6 py-3">Begin examination</button>
         </div>
       </form>

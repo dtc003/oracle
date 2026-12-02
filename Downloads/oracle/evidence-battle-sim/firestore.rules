@@ -2,6 +2,9 @@ rules_version = '2';
 // Deploy with: firebase deploy --only firestore:rules  (or paste into Firebase console → Firestore → Rules)
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /users/{uid}/savedCases/{id} {
+      allow read, write: if false; // written only by the server (Admin SDK)
+    }
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
       // New accounts start on FREE; only the server (Admin SDK) can change the subscription.
