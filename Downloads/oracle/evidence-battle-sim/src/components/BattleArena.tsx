@@ -5,6 +5,7 @@ import { CaseFilePanel } from './courtroom/CaseFilePanel';
 import { SessionReport } from './courtroom/SessionReport';
 import { wakeWordSupported } from '../services/voice';
 import { getRuleset } from '../services/rules';
+import { AMTA_RULES_TEXT, AMTA_RULES_VERSION } from '../content/amtaRules';
 import { ARCHETYPES } from '../content/examStructures';
 import { Spinner, Wordmark } from './ui';
 import { FeedbackWidget } from './FeedbackWidget';
@@ -39,6 +40,7 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
   const b = useBattleContext();
   const [draft, setDraft] = useState('');
   const [showCase, setShowCase] = useState(false);
+  const [reference, setReference] = useState<{ title: string; text: string } | null>(null);
   const { session, phase } = b;
 
   useEffect(() => { setDraft(''); }, [phase]);
@@ -55,7 +57,7 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
         else if (b.listening) b.doneSpeaking();
       } else if (e.key.toLowerCase() === 'n' && (phase === 'QUESTION' || phase === 'ANSWER')) {
         b.noObjection();
-      } else if (e.key === 'Escape') setShowCase(false);
+      } else if (e.key === 'Escape') { setShowCase(false); setReference(null); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -71,6 +73,19 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
 
   const cf = session.caseFile;
   const rulesetName = session.ruleset === 'CUSTOM' ? (session.customRules?.name || 'Uploaded rules') : getRuleset(session.ruleset).name;
+  const rulesRef = {
+    title: session.ruleset === 'CUSTOM' ? (session.customRules?.name || 'Rules of evidence') : `AMTA Midlands Rules of Evidence (${AMTA_RULES_VERSION})`,
+    text: session.ruleset === 'CUSTOM' ? (session.customRules?.text || '') : AMTA_RULES_TEXT,
+  };
+  const caseLawRef = session.caseLaw ? { title: session.caseLaw.name, text: session.caseLaw.text } : null;
+
+  const openInNewTab = (title: string, text: string) => {
+    const esc = (t: string) => t.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] || c));
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>body{font:16px/1.65 Georgia,'Times New Roman',serif;max-width:760px;margin:0 auto;padding:48px 24px;color:#151513;background:#F5F3EE;white-space:pre-wrap}h1{font-size:22px;margin:0 0 24px;border-bottom:1px solid #CFCAC0;padding-bottom:12px}</style></head><body><h1>${esc(title)}</h1>${esc(text)}</body></html>`;
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    window.open(url, '_blank', 'noopener');
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
   const objs = session.objections;
   const avg = objs.length ? (objs.reduce((s, o) => s + o.grade.total, 0) / objs.length).toFixed(1) : '—';
   const total = session.plan?.exchanges.length ?? session.script?.length ?? 0;
@@ -217,6 +232,8 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
           </div>
           <div className="flex items-center gap-2">
             {cf && <button onClick={() => setShowCase(true)} className="btn-secondary py-2">Case file</button>}
+            <button onClick={() => setReference(rulesRef)} className="btn-secondary py-2">Rules</button>
+            {caseLawRef && <button onClick={() => setReference(caseLawRef)} className="btn-secondary py-2">Case law</button>}
             <button onClick={() => (canUseVoice ? b.setVoice(!b.voice) : onUpgrade())} title={canUseVoice ? 'Toggle voice mode' : 'Voice mode is part of Pro'}
               className={`btn py-2 ${b.voice ? 'bg-ink text-paper' : 'border border-line-strong text-ink hover:border-ink'}`}>
               Voice {b.voice ? 'on' : 'off'}{!canUseVoice && <span className="text-[10px] font-semibold text-ink-muted">PRO</span>}
@@ -272,6 +289,25 @@ export function BattleArena({ onExit, canUseVoice, onUpgrade }: BattleArenaProps
           </div>
         </div>
       )}
+
+      {/* Rules / case law reference drawer */}
+      {reference && (
+        <div className="fixed inset-0 z-30 flex justify-end bg-ink/20" onClick={() => setReference(null)}>
+          <div className="flex h-full w-full max-w-xl flex-col border-l border-line bg-surface shadow-xl" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-4 border-b border-line px-8 py-4">
+              <h2 className="truncate font-serif text-lg">{reference.title}</h2>
+              <div className="flex shrink-0 items-center gap-2">
+                <button onClick={() => openInNewTab(reference.title, reference.text)} className="btn-secondary py-1.5 text-sm">Open in new tab</button>
+                <button onClick={() => setReference(null)} className="btn-ghost py-1.5 text-sm">Close <span className="kbd">Esc</span></button>
+              </div>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-8 py-6">
+              <p className="whitespace-pre-wrap font-serif text-[15px] leading-relaxed text-ink">{reference.text || 'Not available for this session.'}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <FeedbackWidget />
     </div>
   );
