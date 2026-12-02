@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { CaseType, ExaminationType, CaseBasedModeConfig, WitnessArchetype } from '../../types';
 import { extractPdfText } from '../../services/pdfText';
+import { extractWitnesses } from '../../services/ai';
 import { listSavedCases, getSavedCase, saveCase, deleteSavedCase, SavedCaseMeta } from '../../services/caseStore';
+import { ARCHETYPES } from '../../content/examStructures';
 import { BackLink, Option, Page, Section, Spinner } from '../ui';
 import { ExamTypePicker, WitnessPicker } from './WitnessPicker';
 
@@ -48,6 +50,16 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
   const [manual, setManual] = useState(false);
   const [fromSaved, setFromSaved] = useState(false);
 
+  // Witnesses found in the uploaded case
+  const [witnesses, setWitnesses] = useState<{ name: string; role: string; archetype: WitnessArchetype }[]>([]);
+  const [witnessesBusy, setWitnessesBusy] = useState(false);
+  const [chosenWitness, setChosenWitness] = useState<'random' | string>('random');
+
+  const runExtract = async (text: string) => {
+    setWitnesses([]); setChosenWitness('random'); setWitnessesBusy(true);
+    try { setWitnesses(await extractWitnesses(text)); } catch { /* ignore */ } finally { setWitnessesBusy(false); }
+  };
+
   // Saved cases library
   const [saved, setSaved] = useState<SavedCaseMeta[]>([]);
   const [savedError, setSavedError] = useState('');
@@ -72,6 +84,7 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
       setMaterials(text);
       setFromSaved(false);
       setSaveState('idle');
+      runExtract(text);
     } catch (e) {
       setFileError(e instanceof Error ? e.message : 'Could not read that file.');
     } finally {
@@ -79,7 +92,7 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
     }
   };
 
-  const clearFile = () => { setFileName(''); setMaterials(''); setFileError(''); setFromSaved(false); setSaveState('idle'); };
+  const clearFile = () => { setFileName(''); setMaterials(''); setFileError(''); setFromSaved(false); setSaveState('idle'); setWitnesses([]); setChosenWitness('random'); };
 
   const selectSaved = async (c: SavedCaseMeta) => {
     setSavedError(''); setLoadingId(c.id);
@@ -90,6 +103,7 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
       setFromSaved(true);
       setSaveState('saved');
       if (full.caseType) setCaseType(full.caseType);
+      runExtract(full.text);
     } catch (e) {
       setSavedError(e instanceof Error ? e.message : 'Could not load that case.');
     } finally {
@@ -119,7 +133,13 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canStart) return;
-    onStartBattle({ caseType, parties, claims, keyFacts, materials: hasMaterials ? materials : undefined, examinationType, witnessType });
+    let chosenName: string | undefined;
+    let chosenArch: WitnessArchetype | 'RANDOM' = witnessType;
+    if (hasMaterials && witnesses.length) {
+      const w = chosenWitness === 'random' ? witnesses[Math.floor(Math.random() * witnesses.length)] : witnesses.find(x => x.name === chosenWitness);
+      if (w) { chosenName = w.name; chosenArch = w.archetype; }
+    }
+    onStartBattle({ caseType, parties, claims, keyFacts, materials: hasMaterials ? materials : undefined, examinationType, witnessType: chosenArch, witnessName: chosenName });
   };
   const loadExample = () => {
     const ex = EXAMPLES[caseType];
@@ -239,7 +259,24 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
           </Section>
         )}
 
-        <Section title="Witness"><WitnessPicker value={witnessType} onChange={setWitnessType} /></Section>
+        <Section title="Witness" aside={hasMaterials && witnessesBusy ? <span className="flex items-center gap-2 text-sm text-ink-muted"><Spinner /> Finding witnesses…</span> : undefined}>
+          {hasMaterials ? (
+            witnesses.length ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <Option selected={chosenWitness === 'random'} onClick={() => setChosenWitness('random')} title="Choose for me"
+                  description="A witness from your case, picked at random." />
+                {witnesses.map(w => (
+                  <Option key={w.name} selected={chosenWitness === w.name} onClick={() => setChosenWitness(w.name)} title={w.name}
+                    description={`${w.role}${ARCHETYPES[w.archetype] ? ` · ${ARCHETYPES[w.archetype].label}` : ''}`} />
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-ink-muted">{witnessesBusy ? 'Reading your case for its witnesses…' : "We'll pick a witness from your case to examine."}</p>
+            )
+          ) : (
+            <WitnessPicker value={witnessType} onChange={setWitnessType} />
+          )}
+        </Section>
         <Section title="Examination"><ExamTypePicker value={examinationType} onChange={setExaminationType} /></Section>
 
         <div className="flex items-center justify-end gap-4 border-t border-line pt-8">

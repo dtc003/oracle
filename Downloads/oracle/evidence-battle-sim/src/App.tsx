@@ -137,21 +137,21 @@ function AppContent() {
   };
 
   const handleScriptedStart = (script: ScriptedQA[]) => {
-    start({ mode: 'SCRIPTED', ruleset: selectedRuleset, customRules, caseLaw, examType: 'DIRECT', script, voice: voiceAllowed, objectionDensity: density });
+    start({ mode: 'SCRIPTED', ruleset: selectedRuleset, customRules, caseLaw, examType: 'DIRECT', script, voice: false, objectionDensity: density });
     setScreen('BATTLE');
   };
 
   const handleCaseBasedStart = (config: CaseBasedModeConfig) => {
     start({
-      mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, caseLaw, examType: config.examinationType, voice: voiceAllowed, witnessType: config.witnessType, objectionDensity: density,
-      seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType, materials: config.materials },
+      mode: 'CASE_BASED', ruleset: selectedRuleset, customRules, caseLaw, examType: config.examinationType, voice: false, witnessType: config.witnessType, objectionDensity: density,
+      seed: { claims: config.claims, keyFacts: config.keyFacts, parties: config.parties, caseType: config.caseType, materials: config.materials, witnessName: config.witnessName },
     });
     setScreen('BATTLE');
   };
 
   const handleAIGeneratedStart = (config: AIGeneratedModeConfig) => {
     start({
-      mode: 'AI_GENERATED', ruleset: selectedRuleset, customRules, caseLaw, voice: voiceAllowed, objectionDensity: density,
+      mode: 'AI_GENERATED', ruleset: selectedRuleset, customRules, caseLaw, voice: false, objectionDensity: density,
       examType: config.examinationType || 'DIRECT', caseType: config.preferredScenarioType || 'RANDOM', witnessType: config.witnessType,
     });
     setScreen('BATTLE');

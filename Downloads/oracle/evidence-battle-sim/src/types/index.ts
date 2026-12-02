@@ -220,6 +220,7 @@ export interface CaseBasedModeConfig {
   materials?: string;
   examinationType: ExaminationType;
   witnessType?: WitnessArchetype | 'RANDOM';
+  witnessName?: string;
 }
 
 export interface AIGeneratedModeConfig {

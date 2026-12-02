@@ -153,12 +153,36 @@ Always respond with a single JSON object and nothing else.`;
 /* 1. Case file                                                        */
 /* ------------------------------------------------------------------ */
 
+/** List the witnesses in an uploaded case packet so the user can pick who to examine. */
+export async function extractWitnesses(materials: string): Promise<{ name: string; role: string; archetype: WitnessArchetype }[]> {
+  const prompt = `From these case materials, list every witness who has a witness statement or affidavit and could be called to testify. For each, give their name, their role in the case, and the best-fitting category.
+Categories: LAY (bystander/eyewitness), PARTY (a plaintiff/defendant or their principal), CHARACTER (reputation/opinion witness), EXPERT (qualified expert), POLICE (officer/investigator).
+CASE MATERIALS:
+"""
+${materials.slice(0, 55000)}
+"""
+Return JSON: {"witnesses":[{"name":"...","role":"...","archetype":"LAY|PARTY|CHARACTER|EXPERT|POLICE"}]}. Only real people who testify; skip attorneys and the judge.`;
+  try {
+    return await callJSON({ system: 'You extract witness lists from mock trial case files. Respond with JSON only.', prompt, maxTokens: 700, tier: 'fast' }, v => {
+      const o = obj(v);
+      const valid = new Set(['LAY', 'PARTY', 'CHARACTER', 'EXPERT', 'POLICE']);
+      return arr(o.witnesses, x => {
+        const w = obj(x);
+        const a = str(w.archetype).toUpperCase();
+        return { name: str(w.name), role: str(w.role), archetype: (valid.has(a) ? a : 'LAY') as WitnessArchetype };
+      }).filter(w => w.name);
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function generateCaseFile(
   ctx: RulesContext,
   opts: {
     archetype: WitnessArchetype;
     caseType?: CaseType | 'RANDOM';
-    seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType; materials?: string };
+    seed?: { claims: string; keyFacts: string; parties: Record<string, string | undefined>; caseType: CaseType; materials?: string; witnessName?: string };
   }
 ): Promise<CaseFile> {
   const examType = ctx.examType;
@@ -175,7 +199,9 @@ export async function generateCaseFile(
   const prompt = `${typeLine}
 Settings vary widely (pick something fresh: e.g. a restaurant kitchen fire, a youth soccer injury, a cryptocurrency theft, a construction-site fall, a pharmacy error, a hit-and-run, a breach of a band's management contract, a burglary of a vintage guitar shop). Avoid famous cases and real people.
 
-THE WITNESS must be a ${arch.label.toUpperCase()}: ${arch.witnessBrief}
+${seed?.materials && seed.witnessName
+    ? `THE WITNESS must be ${seed.witnessName}, exactly as they appear in the uploaded materials. Use that specific person: their real name, role, and sworn statement/affidavit, and only what they personally know and do not know from the materials. Do not substitute or invent a different witness. Treat them structurally as a ${arch.label} for a ${examType} examination.`
+    : `THE WITNESS must be a ${arch.label.toUpperCase()}: ${arch.witnessBrief}`}
 Design the case file for evidence practice with this witness: their knowledge should create natural openings for these problems: ${arch.naturalIssues.join(', ')}. Include things others told the witness, things the witness did NOT perceive, and at least one document or recording exhibit the witness can identify.${opts.archetype === 'EXPERT' ? ' Include the expert\'s CV highlights and written report as exhibits.' : ''}${opts.archetype === 'POLICE' ? ' Include the officer\'s incident report as an exhibit.' : ''}${opts.archetype === 'CHARACTER' ? ' Make a pertinent character trait of a party genuinely at issue (e.g. honesty in a fraud case, peacefulness in an assault case), and give the witness knowledge of some specific past acts.' : ''}
 The examination will be a ${examType} examination of this witness.
 
