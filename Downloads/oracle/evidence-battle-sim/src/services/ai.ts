@@ -28,7 +28,7 @@ import { findExemplar } from '../content/exemplars';
 
 type Tier = 'fast' | 'smart';
 
-async function callAI(opts: {
+export async function callAI(opts: {
   system: string;
   prompt: string;
   maxTokens?: number;
@@ -56,7 +56,7 @@ async function callAI(opts: {
   return text.trim();
 }
 
-async function callJSON<T>(opts: Parameters<typeof callAI>[0], validate: (v: unknown) => T, retries = 1): Promise<T> {
+export async function callJSON<T>(opts: Parameters<typeof callAI>[0], validate: (v: unknown) => T, retries = 1): Promise<T> {
   let lastErr: unknown;
   for (let i = 0; i <= retries; i++) {
     try {
@@ -71,13 +71,18 @@ async function callJSON<T>(opts: Parameters<typeof callAI>[0], validate: (v: unk
 }
 
 /* small validation helpers */
-const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v.trim() : fallback);
-const arr = <T>(v: unknown, map: (x: unknown) => T): T[] => (Array.isArray(v) ? v.map(map) : []);
-const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
-const clamp = (n: unknown, lo: number, hi: number): number => {
+export const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v.trim() : fallback);
+export const arr = <T>(v: unknown, map: (x: unknown) => T): T[] => (Array.isArray(v) ? v.map(map) : []);
+export const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
+export const clamp = (n: unknown, lo: number, hi: number): number => {
   const x = typeof n === 'number' ? n : Number(n);
   return Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : lo;
 };
+
+/** How much of an upload goes to the model. Set high enough that a full rules book or case-law packet is never cut. */
+export const RULES_LIMIT = 220_000;
+export const CASE_LAW_LIMIT = 120_000;
+export const CASE_MATERIALS_LIMIT = 200_000;
 
 /* ------------------------------------------------------------------ */
 /* Shared context                                                      */
@@ -91,24 +96,24 @@ export interface RulesContext {
 }
 
 /** Controlling authority the user attached, injected into every prompt. */
-function caseLawBlock(ctx: RulesContext): string {
+export function caseLawBlock(ctx: RulesContext): string {
   if (!ctx.caseLaw?.text) return '';
   return `\n\nCASE LAW for this case, provided by the user as persuasive authority. How to weigh it:
 - It may extend, refine, or even override the plain text of the rules of evidence when it is squarely on point.
 - BUT a good-faith, well-reasoned argument grounded in the rules of evidence is itself very compelling and may defeat a case-law argument, especially where the case is distinguishable, is dicta, or is stretched beyond its facts.
 - Reward the better-reasoned position. Neither the rules nor the case law is an automatic trump. Apply the authority honestly, never invent holdings beyond what the text supports, and name the case when you rely on it.
-"""\n${ctx.caseLaw.name ? `[${ctx.caseLaw.name}]\n` : ''}${ctx.caseLaw.text.slice(0, 30000)}\n"""`;
+"""\n${ctx.caseLaw.name ? `[${ctx.caseLaw.name}]\n` : ''}${ctx.caseLaw.text.slice(0, CASE_LAW_LIMIT)}\n"""`;
 }
 
 function systemFor(ctx: RulesContext): string {
   return ENGINE_SYSTEM + '\n\n' + rulesBlock(ctx) + caseLawBlock(ctx);
 }
 
-function rulesBlock(ctx: RulesContext): string {
+export function rulesBlock(ctx: RulesContext): string {
   if (ctx.ruleset === 'CUSTOM' && ctx.customRules?.text) {
     return `GOVERNING RULES OF EVIDENCE: "${ctx.customRules.name}" (uploaded by the user; these are authoritative — cite their rule numbers, and if a concept below is numbered differently in these rules, use their number):
 """
-${ctx.customRules.text.slice(0, 45000)}
+${ctx.customRules.text.slice(0, RULES_LIMIT)}
 """`;
   }
   return `GOVERNING RULES OF EVIDENCE: American Mock Trial Association, Midlands Rules of Evidence (official text, updated ${AMTA_RULES_VERSION}). These are authoritative: apply them exactly, cite their rule numbers, and note where Midlands departs from the Federal Rules (e.g. Rule 611(b): the initial cross is not limited to the scope of direct). Unfair extrapolation is governed by the AMTA competition rulebook, not these rules.
@@ -159,7 +164,7 @@ export async function extractWitnesses(materials: string): Promise<{ name: strin
 Categories: LAY (bystander/eyewitness), PARTY (a plaintiff/defendant or their principal), CHARACTER (reputation/opinion witness), EXPERT (qualified expert), POLICE (officer/investigator).
 CASE MATERIALS:
 """
-${materials.slice(0, 55000)}
+${materials.slice(0, CASE_MATERIALS_LIMIT)}
 """
 Return JSON: {"witnesses":[{"name":"...","role":"...","archetype":"LAY|PARTY|CHARACTER|EXPERT|POLICE"}]}. Only real people who testify; skip attorneys and the judge.`;
   try {
@@ -189,7 +194,7 @@ export async function generateCaseFile(
   const seed = opts.seed;
   const arch = ARCHETYPES[opts.archetype];
   const typeLine = seed?.materials && seed.materials.trim().length > 200
-    ? `Build the case file from the user's UPLOADED CASE MATERIALS below. Read them and extract the real parties, charges/claims, timeline, exhibits, and this witness's actual account. Stay faithful to the materials; do not invent material facts that contradict them. If the materials include case law, capture it in the caseLaw field.\nUPLOADED CASE MATERIALS:\n"""\n${seed.materials.slice(0, 60000)}\n"""`
+    ? `Build the case file from the user's UPLOADED CASE MATERIALS below. Read them and extract the real parties, charges/claims, timeline, exhibits, and this witness's actual account. Stay faithful to the materials; do not invent material facts that contradict them. If the materials include case law, capture it in the caseLaw field.\nUPLOADED CASE MATERIALS:\n"""\n${seed.materials.slice(0, CASE_MATERIALS_LIMIT)}\n"""`
     : seed
     ? `Build the case file from the user's case: type ${seed.caseType}; parties ${JSON.stringify(seed.parties)}; claims/charges: ${seed.claims}; facts: ${seed.keyFacts}. Stay faithful to these facts; fill gaps plausibly.`
     : opts.caseType && opts.caseType !== 'RANDOM'
@@ -258,12 +263,14 @@ Return JSON:
 /* ------------------------------------------------------------------ */
 
 /** Pick which issues to plant, weighted toward problems natural for this witness and the student's weak spots. */
-export function chooseIssues(ctx: RulesContext, archetype: WitnessArchetype, count: number, weakIds: string[] = []): PlannedIssue[] {
+export function chooseIssues(ctx: RulesContext, archetype: WitnessArchetype, count: number, weakIds: string[] = [], focusIds: string[] = []): PlannedIssue[] {
   const types = getObjectionTypes(ctx.ruleset, ctx.examType);
   const natural = ARCHETYPES[archetype].naturalIssues;
   const pool: string[] = [];
   types.forEach(t => {
-    const w = (natural.includes(t.id) ? 4 : 1) + (weakIds.includes(t.id) ? 3 : 0);
+    const w = focusIds.length
+      ? (focusIds.includes(t.id) ? 12 : (natural.includes(t.id) ? 1 : 0))
+      : (natural.includes(t.id) ? 4 : 1) + (weakIds.includes(t.id) ? 3 : 0);
     for (let i = 0; i < w; i++) pool.push(t.id);
   });
   const picked: PlannedIssue[] = [];
@@ -271,7 +278,7 @@ export function chooseIssues(ctx: RulesContext, archetype: WitnessArchetype, cou
   let guard = 0;
   while (picked.length < count && pool.length && guard++ < 500) {
     const id = pool[Math.floor(Math.random() * pool.length)];
-    if ((used.get(id) ?? 0) >= 2) continue;
+    if ((used.get(id) ?? 0) >= (focusIds.includes(id) ? 4 : 2)) continue;
     used.set(id, (used.get(id) ?? 0) + 1);
     const t = types.find(x => x.id === id)!;
     const target: ObjectionTarget = t.target === 'EITHER' ? (Math.random() < 0.5 ? 'QUESTION' : 'ANSWER') : t.target;

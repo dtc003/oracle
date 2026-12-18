@@ -57,6 +57,8 @@ export interface StartConfig {
   witnessType?: WitnessArchetype | 'RANDOM';
   length?: number;
   objectionDensity?: 'realistic' | 'loaded';
+  /** Objection ids to drill (Learn mode's "full examination" practice). */
+  focusIds?: string[];
 }
 
 const WEAK_KEY = 'oracle.weakSpots';
@@ -399,7 +401,7 @@ export function useBattle() {
     const length = c.length ?? 14;
     const loaded = c.objectionDensity === 'loaded';
     const ratio = loaded ? 0.72 : 0.45;
-    const issues = chooseIssues(ctx(), cf.witness.archetype, Math.round(length * ratio), loadWeak());
+    const issues = chooseIssues(ctx(), cf.witness.archetype, Math.round(length * ratio), loadWeak(), c.focusIds ?? []);
     const plan = await generateExamination(ctx(), cf, issues, length, loaded);
     if (t !== token.current) return false;
     commit(x => ({ ...x, plan }));

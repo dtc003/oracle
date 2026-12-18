@@ -14,9 +14,10 @@ export function Wordmark({ onClick }: { onClick?: () => void }) {
   );
 }
 
-export function TopNav({ user, onHome, onAccount, onSignIn, onPricing, onSignOut }: {
+export function TopNav({ user, onHome, onLearn, onAccount, onSignIn, onPricing, onSignOut }: {
   user: User | null;
   onHome: () => void;
+  onLearn?: () => void;
   onAccount: () => void;
   onSignIn: () => void;
   onPricing: () => void;
@@ -28,6 +29,7 @@ export function TopNav({ user, onHome, onAccount, onSignIn, onPricing, onSignOut
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <Wordmark onClick={onHome} />
         <nav className="flex items-center gap-1 text-sm">
+          {onLearn && <button onClick={onLearn} className="btn-ghost">Learn</button>}
           {!pro && <button onClick={onPricing} className="btn-ghost">Pricing</button>}
           {user ? (
             <>

@@ -22,6 +22,9 @@ service cloud.firestore {
     match /feedback/{id} {
       allow read, write: if false; // written only by the server (Admin SDK)
     }
+    match /usage/{uid} {
+      allow read, write: if false; // content-check credits, server-only
+    }
     match /accessCodes/{code} {
       allow read, write: if false; // server-only
     }

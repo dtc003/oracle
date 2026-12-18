@@ -1,3 +1,4 @@
+import { CASE_MATERIALS_LIMIT } from '../../services/ai';
 import React, { useEffect, useState } from 'react';
 import { CaseType, ExaminationType, CaseBasedModeConfig, WitnessArchetype } from '../../types';
 import { extractPdfText } from '../../services/pdfText';
@@ -194,7 +195,7 @@ export function CaseBasedMode({ onStartBattle, onBack, savedEnabled }: CaseBased
                 ) : hasMaterials ? (
                   <>
                     <p className="truncate font-medium">{fileName}{fromSaved ? ' · from your saved cases' : ''}</p>
-                    <p className="text-sm text-ink-muted">{materials.length.toLocaleString()} characters{materials.length > 60000 ? ' · first 60,000 used' : ''}</p>
+                    <p className="text-sm text-ink-muted">{materials.length.toLocaleString()} characters{materials.length > CASE_MATERIALS_LIMIT ? ` · first ${CASE_MATERIALS_LIMIT.toLocaleString()} used` : ''}</p>
                   </>
                 ) : (
                   <p className="text-sm text-ink-muted">No file yet. PDF works best for case packets.</p>

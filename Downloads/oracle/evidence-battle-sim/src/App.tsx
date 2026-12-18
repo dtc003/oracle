@@ -26,8 +26,11 @@ import { claimAccess, emailQualifiesForAutoPro } from './services/entitlements';
 import { Page, Spinner, TopNav } from './components/ui';
 import { RedeemCode } from './components/RedeemCode';
 import { FeedbackWidget } from './components/FeedbackWidget';
+import { LearnMode } from './components/learn/LearnMode';
+import { ContentCheck } from './components/check/ContentCheck';
+import { TOPIC_BY_ID } from './content/learn';
 
-type AppScreen = 'HOME' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
+type AppScreen = 'HOME' | 'LEARN' | 'CHECK' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
 
 function AppContent() {
   // Detect initial screen from URL
@@ -35,6 +38,7 @@ function AppContent() {
     const path = window.location.pathname;
     if (path.includes('/signup-after-payment')) return 'SIGNUP_AFTER_PAYMENT';
     if (path.includes('/success') || new URLSearchParams(window.location.search).get('session_id')) return 'SUCCESS';
+    if (window.location.hash.startsWith('#learn')) return 'LEARN';
     return 'HOME';
   };
 
@@ -164,12 +168,49 @@ function AppContent() {
     else setPortalError(error || 'Could not open the billing portal.');
   };
 
-  const handleBack = () => {
+  const goHome = () => {
+    if (window.location.hash) window.history.pushState(null, '', window.location.pathname);
     setScreen('HOME');
   };
+  const handleBack = goHome;
+
+  const openLearn = () => {
+    if (!window.location.hash.startsWith('#learn')) window.history.pushState(null, '', '#learn');
+    setScreen('LEARN');
+    window.scrollTo({ top: 0 });
+  };
+
+  const openCheck = (ruleset: RulesetType, custom?: CustomRules, law?: CaseLaw) => {
+    setSelectedRuleset(ruleset); setCustomRules(custom); setCaseLaw(law);
+    setScreen('CHECK');
+    window.scrollTo({ top: 0 });
+  };
+
+  /** Learn mode's "full examination drill": a generated exam loaded with the chosen objection types. */
+  const startFocusedBattle = (objectionIds: string[], topicId?: string) => {
+    const t = topicId ? TOPIC_BY_ID[topicId] : undefined;
+    const examType = t?.battle.examType ?? (objectionIds.includes('argumentative') ? 'CROSS' : 'DIRECT');
+    setSelectedRuleset('AMTA'); setCustomRules(undefined); setCaseLaw(undefined);
+    start({
+      mode: 'AI_GENERATED', ruleset: 'AMTA', voice: false, objectionDensity: 'loaded', examType, caseType: 'RANDOM',
+      witnessType: t?.battle.witness ?? 'RANDOM', focusIds: objectionIds,
+    });
+    setScreen('BATTLE');
+  };
+
+  // Back/forward between Learn pages and the home screen.
+  useEffect(() => {
+    const onPop = () => {
+      if (window.location.hash.startsWith('#learn')) setScreen('LEARN');
+      else setScreen(s => (s === 'LEARN' ? 'HOME' : s));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
   const handleExit = () => {
-    setScreen('HOME');
+    if (window.location.hash.startsWith('#learn')) setScreen('LEARN');
+    else setScreen('HOME');
   };
 
   if (authLoading) {
@@ -192,6 +233,11 @@ function AppContent() {
         return <CaseBasedMode onStartBattle={handleCaseBasedStart} onBack={handleBack} savedEnabled={!!user && voiceAllowed} />;
       case 'AI_GENERATED_SETUP':
         return <AIGeneratedMode onStartBattle={handleAIGeneratedStart} onBack={handleBack} />;
+      case 'LEARN':
+        return <LearnMode onFullBattle={startFocusedBattle} email={user?.email} />;
+      case 'CHECK':
+        return <ContentCheck user={user} ruleset={selectedRuleset} customRules={customRules} caseLaw={caseLaw}
+          onUpgrade={() => setScreen('PRICING')} onLogin={() => setScreen('AUTH')} onBack={goHome} />;
       case 'SUCCESS':
         return <SuccessPage onContinue={() => setScreen('HOME')} />;
       case 'ACCOUNT':
@@ -227,13 +273,14 @@ function AppContent() {
           </Page>
         );
       default:
-        return <ModeSelector user={user} onSelectMode={handleModeSelect} onUpgrade={() => setScreen('PRICING')} onLogin={() => setScreen('AUTH')} />;
+        return <ModeSelector user={user} onSelectMode={handleModeSelect} onUpgrade={() => setScreen('PRICING')} onLogin={() => setScreen('AUTH')}
+          onLearn={openLearn} onCheck={openCheck} />;
     }
   })();
 
   return (
     <div className="min-h-screen">
-      <TopNav user={user} onHome={() => setScreen('HOME')} onAccount={() => setScreen('ACCOUNT')} onSignIn={() => setScreen('AUTH')}
+      <TopNav user={user} onHome={goHome} onLearn={openLearn} onAccount={() => setScreen('ACCOUNT')} onSignIn={() => setScreen('AUTH')}
         onPricing={() => setScreen('PRICING')} onSignOut={handleLogout} />
       {body}
       <FeedbackWidget email={user?.email} />

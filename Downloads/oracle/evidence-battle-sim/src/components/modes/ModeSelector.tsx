@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ExaminationMode, RulesetType, User, CustomRules, CaseLaw } from '../../types';
 import { canAccessMode, canUseCustomRules, canUseCaseLaw } from '../../config/subscriptionPlans';
 import { extractPdfText } from '../../services/pdfText';
+import { RULES_LIMIT, CASE_LAW_LIMIT } from '../../services/ai';
 import { AMTA_CASE_LAW_NAME, AMTA_CASE_LAW_TEXT } from '../../content/amtaCaseLaw';
 import { Option, Page, Section, Spinner } from '../ui';
 
@@ -10,7 +11,16 @@ interface ModeSelectorProps {
   onSelectMode: (mode: ExaminationMode, ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw, density?: 'realistic' | 'loaded') => void;
   onUpgrade: () => void;
   onLogin: () => void;
+  onLearn: () => void;
+  onCheck: (ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw) => void;
 }
+
+type Track = 'PRACTICE' | 'CHECK' | 'LEARN';
+const TRACKS: { id: Track; title: string; description: string; badge?: string }[] = [
+  { id: 'PRACTICE', title: 'Practice objecting', description: 'Sit through an examination, object in real time, argue it, and get a ruling.' },
+  { id: 'CHECK', title: 'Check my content', description: 'Paste a direct, cross, opening, or closing. See every objection you\'ll face and how to answer it.', badge: 'NEW' },
+  { id: 'LEARN', title: 'Learn the rules', description: 'Rule-by-rule lessons, examples, flashcards, and drills on each rule. AMTA rules.', badge: 'BETA' },
+];
 
 const load = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* quota or disabled */ } };
@@ -35,8 +45,8 @@ async function readFile(f: File, onProgress: (s: string) => void): Promise<{ nam
 }
 
 /** A Pro-gated PDF/text uploader used for both the rules and the case-law slots. */
-function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, onClear }: {
-  allowed: boolean; onUpgrade: () => void; name: string; text: string; busy: string; error: string; hint: string;
+function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, onClear, limit }: {
+  limit: number; allowed: boolean; onUpgrade: () => void; name: string; text: string; busy: string; error: string; hint: string;
   onFile: (f: File) => void; onClear: () => void;
 }) {
   if (!allowed) {
@@ -55,7 +65,7 @@ function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, o
         ) : text ? (
           <>
             <p className="truncate font-medium">{name}</p>
-            <p className="text-sm text-ink-muted">{text.length.toLocaleString()} characters extracted{text.length > 30000 ? ' · the first 30,000 are used' : ''}</p>
+            <p className="text-sm text-ink-muted">{text.length.toLocaleString()} characters extracted{text.length > limit ? ` · only the first ${limit.toLocaleString()} are used` : ' · all of it is used'}</p>
           </>
         ) : (
           <p className="text-sm text-ink-muted">{hint}</p>
@@ -74,7 +84,9 @@ function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, o
   );
 }
 
-export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProps) {
+export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, onCheck }: ModeSelectorProps) {
+  const [track, setTrack] = useState<Track>(() => (load('oracle.track') as Track) || 'PRACTICE');
+  const pickTrack = (t: Track) => { setTrack(t); save('oracle.track', t); };
   const tier = user?.subscription.tier || 'FREE';
   const customAllowed = canUseCustomRules(tier);
   const caseLawAllowed = canUseCaseLaw(tier);
@@ -128,6 +140,11 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
   })();
 
   const go = () => {
+    if (track === 'CHECK') {
+      if (!user) return onLogin();
+      if (ruleset === 'CUSTOM' && !customAllowed) return onUpgrade();
+      return onCheck(ruleset, ruleset === 'CUSTOM' ? { name: rulesName || 'Uploaded rules', text: rulesText } : undefined, caseLawPayload);
+    }
     if (needsUpgrade) return onUpgrade();
     onSelectMode(
       mode,
@@ -149,6 +166,24 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
         </p>
       </div>
 
+      <section className="border-t border-line py-8">
+        <div className="grid gap-3 md:grid-cols-3">
+          {TRACKS.map(t => (
+            <Option key={t.id} selected={track === t.id} onClick={() => pickTrack(t.id)} title={t.title} description={t.description} badge={t.badge} />
+          ))}
+        </div>
+      </section>
+
+      {track === 'LEARN' ? (
+        <div className="border-t border-line py-10">
+          <p className="mb-6 max-w-2xl text-ink-muted">
+            Every Midlands rule explained in plain English, with examples you can test yourself on, notes on how real courtrooms differ,
+            linked Midlands case law, flashcards for rule numbers and names, and practice where you object, defend, or rule.
+            Free for everyone. Learn mode uses the AMTA rules only for now.
+          </p>
+          <button onClick={onLearn} className="btn-primary px-6 py-3">Open Learn mode</button>
+        </div>
+      ) : (<>
       <Section step="01" title="Rules of evidence">
         <div className="grid gap-3 sm:grid-cols-2">
           <Option selected={ruleset === 'AMTA'} onClick={() => setRuleset('AMTA')} title="AMTA Midlands Rules of Evidence"
@@ -158,7 +193,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
         </div>
         {ruleset === 'CUSTOM' && (
           <div className="mt-4 card p-5">
-            <Uploader allowed={customAllowed} onUpgrade={onUpgrade} name={rulesName} text={rulesText} busy={rulesParsing} error={rulesError}
+            <Uploader limit={RULES_LIMIT} allowed={customAllowed} onUpgrade={onUpgrade} name={rulesName} text={rulesText} busy={rulesParsing} error={rulesError}
               hint="PDF, .txt, or .md. The file stays on your device." onFile={handleUpload('rules')} onClear={() => { setRulesName(''); setRulesText(''); save('oracle.customRulesName', ''); save('oracle.customRulesText', ''); }} />
           </div>
         )}
@@ -181,12 +216,13 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
         </div>
         {caseLawChoice === 'upload' && caseLawAllowed && (
           <div className="mt-4 card p-5">
-            <Uploader allowed={caseLawAllowed} onUpgrade={onUpgrade} name={lawName} text={lawText} busy={lawParsing} error={lawError}
+            <Uploader limit={CASE_LAW_LIMIT} allowed={caseLawAllowed} onUpgrade={onUpgrade} name={lawName} text={lawText} busy={lawParsing} error={lawError}
               hint="PDF, .txt, or .md — e.g. the case-law section of your case packet." onFile={handleUpload('law')} onClear={clearLaw} />
           </div>
         )}
       </Section>
 
+      {track === 'PRACTICE' && (<>
       <Section step="03" title="Practice">
         <div className="grid gap-3 md:grid-cols-3">
           {MODES.map(m => (
@@ -205,13 +241,17 @@ export function ModeSelector({ user, onSelectMode, onUpgrade }: ModeSelectorProp
         </div>
       </Section>
 
+      </>)}
+
       <div className="flex items-center justify-end gap-4 border-t border-line pt-8">
-        {needsUpgrade && <span className="text-sm text-ink-muted">This combination needs Pro.</span>}
-        <button onClick={go} disabled={!needsUpgrade && !ready} className="btn-primary px-6 py-3">
-          {needsUpgrade ? 'See Pro' : 'Continue'}
+        {track === 'PRACTICE' && needsUpgrade && <span className="text-sm text-ink-muted">This combination needs Pro.</span>}
+        {track === 'CHECK' && !user && <span className="text-sm text-ink-muted">Content checks need a free account. Each account gets one free check.</span>}
+        <button onClick={go} disabled={track === 'PRACTICE' ? (!needsUpgrade && !ready) : (ruleset === 'CUSTOM' && customAllowed && !ready)} className="btn-primary px-6 py-3">
+          {track === 'CHECK' ? (!user ? 'Create an account to check' : 'Continue') : needsUpgrade ? 'See Pro' : 'Continue'}
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M6 3l5 5-5 5" /></svg>
         </button>
       </div>
+      </>)}
     </Page>
   );
 }
