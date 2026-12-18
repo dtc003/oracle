@@ -1,5 +1,5 @@
 import { auth } from './firebase';
-import { CASE_MATERIALS_LIMIT, RulesContext, arr, callJSON, caseLawBlock, clamp, obj, rulesBlock, str } from './ai';
+import { DIRECT_MATERIALS_LIMIT, RulesContext, focusMaterials, arr, callJSON, caseLawBlock, clamp, obj, rulesBlock, str } from './ai';
 
 /* ------------------------------------------------------------------ */
 /* Credits (server-enforced: one free check per account, Pro unlimited) */
@@ -66,6 +66,8 @@ export interface CheckInput {
   content: string;
   caseName: string;
   caseText: string;
+  /** The packet narrowed to what this check needs (the whole packet when it is small). Kept with saved checks. */
+  caseFocus?: string;
 }
 
 export const CONTENT_LIMIT = 40_000;
@@ -99,13 +101,20 @@ const KIND_GUIDE: Record<ContentKind, string> = {
   OTHER: 'Prepared trial material. Identify what it is and check it accordingly.',
 };
 
-export async function runContentCheck(ctx: RulesContext, input: CheckInput): Promise<CheckResult> {
+function focusFor(input: CheckInput): string {
+  if (input.kind === 'OPENING' || input.kind === 'CLOSING') return `checking a ${input.kind === 'OPENING' ? 'opening statement' : 'closing argument'}${input.side ? ` for ${input.side}` : ''} against the whole record`;
+  const exam = input.kind === 'CROSS' ? 'cross-examination' : 'direct examination';
+  return input.witness ? `checking a ${exam} of the witness ${input.witness}` : `checking a ${exam}; work out which witness it is from this content: ${input.content.slice(0, 600)}`;
+}
+
+export async function runContentCheck(ctx: RulesContext, input: CheckInput): Promise<{ result: CheckResult; caseFocus: string }> {
   const reserved = await credit('consume');
   if (reserved.ok === false) throw Object.assign(new Error(reserved.error || 'Your free check has been used.'), { code: 'NO_CREDITS' });
   try {
-    const result = await analyze(ctx, input);
+    const caseFocus = input.caseText.trim() ? await focusMaterials(input.caseText, focusFor(input)) : '';
+    const result = await analyze(ctx, { ...input, caseFocus });
     credit('complete').catch(() => {});
-    return result;
+    return { result, caseFocus };
   } catch (e) {
     credit('refund').catch(() => {});
     throw e;
@@ -113,8 +122,9 @@ export async function runContentCheck(ctx: RulesContext, input: CheckInput): Pro
 }
 
 async function analyze(ctx: RulesContext, input: CheckInput): Promise<CheckResult> {
-  const caseBlock = input.caseText.trim()
-    ? `CASE MATERIALS ("${input.caseName}"). Use them to judge foundation, personal knowledge, and unfair extrapolation (a witness inventing material facts not in, or reasonably inferable from, their own materials):\n"""\n${input.caseText.slice(0, CASE_MATERIALS_LIMIT)}\n"""`
+  const materials = input.caseFocus ?? input.caseText;
+  const caseBlock = materials.trim()
+    ? `CASE MATERIALS ("${input.caseName}"). Use them to judge foundation, personal knowledge, and unfair extrapolation (a witness inventing material facts not in, or reasonably inferable from, their own materials):\n"""\n${materials}\n"""`
     : 'No case materials were provided. Do not flag unfair extrapolation unless the content itself shows it; mention in the summary that uploading the case would allow that check.';
 
   const prompt = `${caseBlock}
@@ -177,7 +187,8 @@ Chance it's raised: ${f.raised}/5. Chance it's sustained: ${f.sustained}/5.`;
 }
 
 function caseExcerpt(input: CheckInput): string {
-  return input.caseText.trim() ? `CASE MATERIALS (excerpt):\n"""\n${input.caseText.slice(0, 60000)}\n"""\n\n` : '';
+  const m = (input.caseFocus || input.caseText || '').slice(0, DIRECT_MATERIALS_LIMIT);
+  return m.trim() ? `CASE MATERIALS:\n"""\n${m}\n"""\n\n` : '';
 }
 
 /** Pro: a rewrite of the flagged line, graded as a full or partial fix. */
@@ -237,10 +248,9 @@ export function loadChecks(): SavedCheck[] {
 }
 
 export function saveCheck(c: SavedCheck) {
-  const all = [c, ...loadChecks().filter(x => x.id !== c.id)].slice(0, 10);
-  // Keep the case text only on the newest check, to stay well under storage limits.
-  const slim = all.map((x, i) => (i === 0 ? x : { ...x, input: { ...x.input, caseText: undefined } }));
-  try { localStorage.setItem(KEY, JSON.stringify(slim)); } catch {
-    try { localStorage.setItem(KEY, JSON.stringify(slim.map(x => ({ ...x, input: { ...x.input, caseText: undefined } })))); } catch { /* full */ }
+  // Keep the narrowed case text (enough for fixes and follow-ups), never the full packet, to stay under storage limits.
+  const all = [c, ...loadChecks().filter(x => x.id !== c.id)].slice(0, 10).map(x => ({ ...x, input: { ...x.input, caseText: undefined } }));
+  try { localStorage.setItem(KEY, JSON.stringify(all)); } catch {
+    try { localStorage.setItem(KEY, JSON.stringify(all.map((x, i) => (i < 2 ? x : { ...x, input: { ...x.input, caseFocus: undefined } })))); } catch { /* full */ }
   }
 }

@@ -23,12 +23,12 @@ export default async function handler(req: Request) {
   try {
     const { systemPrompt, prompt, maxTokens = 800, json: wantJson = false, tier = 'smart' } = await req.json();
     if (!systemPrompt || !prompt) return json({ error: 'Missing systemPrompt or prompt' }, 400);
-    if (String(systemPrompt).length + String(prompt).length > 600_000) return json({ error: 'Prompt too large' }, 413);
+    if (String(systemPrompt).length + String(prompt).length > 1_500_000) return json({ error: 'Prompt too large' }, 413);
 
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     stream = await openai.chat.completions.create({
       model: tier === 'fast' ? MODELS.fast : MODELS.smart,
-      max_completion_tokens: Math.min(Number(maxTokens) || 800, 8000),
+      max_completion_tokens: Math.min(Number(maxTokens) || 800, 16000),
       stream: true,
       ...(wantJson ? { response_format: { type: 'json_object' as const } } : {}),
       messages: [

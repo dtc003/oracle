@@ -82,7 +82,56 @@ export const clamp = (n: unknown, lo: number, hi: number): number => {
 /** How much of an upload goes to the model. Set high enough that a full rules book or case-law packet is never cut. */
 export const RULES_LIMIT = 220_000;
 export const CASE_LAW_LIMIT = 120_000;
-export const CASE_MATERIALS_LIMIT = 200_000;
+/** About 330 dense pages. Packets this big are read once by the fast model and narrowed (see focusMaterials). */
+export const CASE_MATERIALS_LIMIT = 1_000_000;
+/** Packets up to this size are sent to the main model whole. */
+export const DIRECT_MATERIALS_LIMIT = 150_000;
+
+const focusCache = new Map<string, Promise<string>>();
+
+/**
+ * Big case packets: have the fast, long-context model pull out, verbatim, the parts that matter for this task
+ * (the witness's statement, exhibits, stipulations, instructions, case law), so later calls stay fast and cheap
+ * and nothing past an arbitrary cutoff is lost. Small packets are returned unchanged.
+ */
+export async function focusMaterials(materials: string, focus: string): Promise<string> {
+  const text = materials.slice(0, CASE_MATERIALS_LIMIT);
+  if (text.length <= DIRECT_MATERIALS_LIMIT) return text;
+  const key = `${focus}|${text.length}|${text.slice(0, 200)}|${text.slice(-200)}`;
+  if (!focusCache.has(key)) {
+    const prompt = [
+      `Below is a full mock trial case packet (about ${Math.round(text.length / 3000)} pages). Extract what is needed for: ${focus}.`,
+      '',
+      'Copy VERBATIM, with headings saying where each part came from:',
+      '1. CASE OVERVIEW: caption, parties, charges or claims, and the core dispute (you may summarize this part in under 150 words).',
+      '2. The full statement, affidavit, deposition, or report of the witness(es) named in the task. Every word, never summarized.',
+      '3. Every exhibit that witness wrote, received, appears in, or could identify (verbatim if short; otherwise its title and the relevant passages verbatim).',
+      '4. Stipulations, and any special instructions about this witness.',
+      '5. Jury instructions that define the claims, charges, or defenses (verbatim).',
+      '6. Case law and legal authority (verbatim).',
+      '7. A one-line list of every other witness and their role.',
+      'If the task names no witness, include the statement of the witness that best fits the task and say who you chose.',
+      'If the task is an opening or closing, include instead a faithful summary of every witness\'s key testimony with their most important lines quoted verbatim, plus the full exhibit list.',
+      '',
+      'CASE PACKET:',
+      '<<<',
+      text,
+      '>>>',
+    ].join('\n');
+    const job = callAI({
+      tier: 'fast',
+      maxTokens: 16000,
+      system: 'You prepare mock trial case packets for an evidence coach. You copy text verbatim; you never summarize sworn statements or invent facts.',
+      prompt,
+    })
+      .then(out => (out.length > 2000
+        ? `[Relevant parts of a ${text.length.toLocaleString()}-character case packet, extracted verbatim]\n${out}`
+        : text.slice(0, DIRECT_MATERIALS_LIMIT)))
+      .catch(() => text.slice(0, DIRECT_MATERIALS_LIMIT));
+    focusCache.set(key, job);
+  }
+  return focusCache.get(key)!;
+}
 
 /* ------------------------------------------------------------------ */
 /* Shared context                                                      */
@@ -193,8 +242,13 @@ export async function generateCaseFile(
   const examType = ctx.examType;
   const seed = opts.seed;
   const arch = ARCHETYPES[opts.archetype];
-  const typeLine = seed?.materials && seed.materials.trim().length > 200
-    ? `Build the case file from the user's UPLOADED CASE MATERIALS below. Read them and extract the real parties, charges/claims, timeline, exhibits, and this witness's actual account. Stay faithful to the materials; do not invent material facts that contradict them. If the materials include case law, capture it in the caseLaw field.\nUPLOADED CASE MATERIALS:\n"""\n${seed.materials.slice(0, CASE_MATERIALS_LIMIT)}\n"""`
+  const materials = seed?.materials && seed.materials.trim().length > 200
+    ? await focusMaterials(seed.materials, seed.witnessName
+      ? `building a ${examType.toLowerCase()} examination of the witness ${seed.witnessName}`
+      : `building a ${examType.toLowerCase()} examination of one witness who fits this description: ${arch.label}`)
+    : '';
+  const typeLine = materials
+    ? `Build the case file from the user's UPLOADED CASE MATERIALS below. Read them and extract the real parties, charges/claims, timeline, exhibits, and this witness's actual account. Stay faithful to the materials; do not invent material facts that contradict them. If the materials include case law, capture it in the caseLaw field.\nUPLOADED CASE MATERIALS:\n"""\n${materials}\n"""`
     : seed
     ? `Build the case file from the user's case: type ${seed.caseType}; parties ${JSON.stringify(seed.parties)}; claims/charges: ${seed.claims}; facts: ${seed.keyFacts}. Stay faithful to these facts; fill gaps plausibly.`
     : opts.caseType && opts.caseType !== 'RANDOM'

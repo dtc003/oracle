@@ -35,7 +35,8 @@ export default async function handler(req: any, res: any) {
       const text = (req.body?.text || '').toString();
       const caseType = req.body?.caseType === 'CRIMINAL' ? 'CRIMINAL' : req.body?.caseType === 'CIVIL' ? 'CIVIL' : null;
       if (text.trim().length < 200) return res.status(400).json({ error: 'Case text is too short to save.' });
-      if (text.length > 500000) return res.status(400).json({ error: 'Case text is too large to save.' });
+      // Firestore documents max out at 1 MiB; leave room for the other fields.
+      if (Buffer.byteLength(text, 'utf8') > 1_000_000) return res.status(400).json({ error: 'That case is too large to save (over about 300 pages). You can still use it without saving.' });
       // Cap how many a user can keep.
       const count = (await col.count().get()).data().count;
       if (count >= 50) return res.status(400).json({ error: 'You have reached 50 saved cases. Delete some first.' });

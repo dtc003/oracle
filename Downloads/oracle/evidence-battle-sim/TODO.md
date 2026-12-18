@@ -1,0 +1,33 @@
+# Objection Oracle: to-do
+
+Known issues and follow-ups. Newest at the top of each section. Check items off as they're done.
+
+## Before merging `learn-and-check` to main
+
+- [ ] **Deploy the Firestore rules.** `firestore.rules` now locks `usage/{uid}` (free content-check counter), plus `feedback`, `accessCodes`, `checkoutClaims`, and saved cases. Until deployed, a database still in test mode would let a user reset their own free check. Run `firebase deploy --only firestore:rules`, or paste the file into Firebase console → Firestore → Rules.
+- [ ] **Coach review of Learn mode lessons.** All lessons are drafts (`src/content/learn/topics.ts`, `src/content/learn/lessons.ts`). Review the nine core topics and the "In real courtrooms" notes first. Corrections from the in-app "Suggest a correction" link arrive in the Discord feedback channel, tagged `[Lesson correction: …]`.
+- [ ] **Run one real content check end to end** on the preview (free account and Pro), including a refund when the AI call fails.
+- [ ] **Test a real 200 to 300 page case packet** in "Your case" and in Check my content:
+  - The fast model narrows packets over 150,000 characters (`focusMaterials` in `src/services/ai.ts`). Confirm it copies the witness statement word for word and doesn't drop exhibits.
+  - Its output is capped at 16,000 tokens (about 50 pages). A witness with a very long deposition plus many exhibits could be cut off; if so, split extraction into two calls.
+  - Vercel edge functions must start responding within 25 seconds. Confirm the first streamed bytes arrive in time when the model reads ~250,000 tokens.
+  - Saved cases are capped at about 1 MB (Firestore's document limit), roughly 300 pages. Larger packets work but can't be saved; to save them, split into chunks or store in Firebase Storage.
+
+## Security and cost
+
+- [ ] **`/api/ai` has no authentication or rate limiting.** Anyone who finds the endpoint can run prompts on our OpenAI key, and Learn mode's questions and drills are free to guests. Options: verify the Firebase ID token in the edge function (with `jose` and Google's public keys), give guests a small per-IP daily allowance (Upstash or Vercel KV), and cap tokens per user per day.
+- [ ] **OpenAI rate limits and cost with large uploads.** Uploads were raised (rules 220k characters, case law 120k, case packets 1M). Every battle call resends the full rules (about 15k tokens), and a 250-page packet is about 250k tokens on the fast model. Check the OpenAI account's usage tier: low tiers have per-minute token limits that a single large request can exceed. Consider OpenAI prompt caching (put the static rules first) and a cheaper model for grading.
+- [ ] The content-check refund only works within 15 minutes of reserving a check, and only once. Revisit if users report lost checks.
+
+## Product follow-ups
+
+- [ ] Learn mode supports AMTA rules only. Later: split uploaded rules into rules, generate lessons once per upload, and compare them to the federal rules.
+- [ ] The bundled Midlands case law (`src/content/amtaCaseLaw.ts`) looks truncated: *Herrera v. Olmsted* ends mid-sentence. Re-extract it from the current AMTA case packet, then run `node scripts/build-learn-data.mjs`.
+- [ ] Each season: update `src/content/amtaRules.ts` (and its version date), rerun `node scripts/build-learn-data.mjs`, and recheck lessons whose rule text changed. Recheck federal comparisons every December 1 (the date FRE amendments take effect).
+- [ ] Check my content: consider saving checks to the account (Firestore) instead of only the browser, so they follow students across devices.
+
+## Code health
+
+- [ ] 25 lint errors predate this branch (`src/services/auth.ts`, `firebase.ts`, `stripe.ts`, `api/create-checkout-session.ts`, `api/get-checkout-session.ts`, `api/webhooks/stripe.ts`, `src/context/BattleContext.tsx`). Mostly `any` types and unused imports.
+- [ ] The main JavaScript bundle is over 1 MB. Lazy-load Learn mode and the lesson content.
+- [ ] Local development shows a blank page without `VITE_FIREBASE_*` values in `.env.local`. Document this in the README or fail with a visible message.

@@ -27,7 +27,14 @@ function Meter({ label, value, words }: { label: string; value: number; words: s
 }
 
 async function readUpload(f: File, onProgress: (s: string) => void): Promise<string> {
-  if (f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')) {
+  const name = f.name.toLowerCase();
+  if (name.endsWith('.docx')) {
+    onProgress('Reading Word document…');
+    const mammoth = (await import('mammoth/mammoth.browser')).default;
+    return (await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() })).value;
+  }
+  if (name.endsWith('.doc')) throw new Error('Older .doc files can\'t be read. Save it as .docx or PDF and try again.');
+  if (f.type === 'application/pdf' || name.endsWith('.pdf')) {
     onProgress('Reading PDF…');
     return (await extractPdfText(f, (p, n) => onProgress(`Reading page ${p} of ${n}…`))).text;
   }
@@ -143,8 +150,9 @@ function FlagCard({ f, pro, onUpgrade, fix, onFix, thread, onSend, active, setRe
   );
 }
 
-export function Results({ check, pro, ctx, onUpgrade, onNew, onChange }: {
+export function Results({ check, pro, ctx, onUpgrade, onNew, onChange, onRecheck }: {
   check: SavedCheck; pro: boolean; ctx: RulesContext; onUpgrade: () => void; onNew: () => void; onChange: (c: SavedCheck) => void;
+  onRecheck?: () => void;
 }) {
   const [filter, setFilter] = useState<'ALL' | 'LIKELY' | 'CREATIVE'>('ALL');
   const [active, setActive] = useState<string | null>(null);
@@ -173,7 +181,7 @@ export function Results({ check, pro, ctx, onUpgrade, onNew, onChange }: {
       {check.result.strengths.length > 0 && (
         <p className="mb-6 text-sm text-ink-muted"><span className="font-medium text-ink">Working well:</span> {check.result.strengths.join(' ')}</p>
       )}
-      {!check.input.caseText && check.input.caseName === '' && (
+      {check.input.caseName === '' && (
         <p className="mb-6 text-sm text-ink-muted">No case file was attached, so unfair extrapolation and foundation weren't checked against the record.</p>
       )}
 
@@ -185,7 +193,8 @@ export function Results({ check, pro, ctx, onUpgrade, onNew, onChange }: {
           </button>
         ))}
         <span className="ml-1 text-xs text-ink-muted">Sorted by risk</span>
-        <button onClick={onNew} className="btn-secondary ml-auto">New check</button>
+        {onRecheck && <button onClick={onRecheck} className="btn-ghost ml-auto">Edit and re-check</button>}
+        <button onClick={onNew} className={`btn-secondary ${onRecheck ? '' : 'ml-auto'}`}>New check</button>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -286,8 +295,8 @@ export function ContentCheck({ user, ruleset, customRules, caseLaw, onUpgrade, o
     setRunning(true); setError('');
     const input: CheckInput = { kind, side: side.trim(), witness: witness.trim(), content, caseName, caseText };
     try {
-      const result = await runContentCheck(ctx, input);
-      update({ id: crypto.randomUUID(), createdAt: Date.now(), input, result, fixes: {}, threads: {} });
+      const { result, caseFocus } = await runContentCheck(ctx, input);
+      update({ id: crypto.randomUUID(), createdAt: Date.now(), input: { ...input, caseFocus }, result, fixes: {}, threads: {} });
       creditStatus().then(setCredits).catch(() => {});
       window.scrollTo({ top: 0 });
     } catch (e) {
@@ -313,7 +322,14 @@ export function ContentCheck({ user, ruleset, customRules, caseLaw, onUpgrade, o
     return (
       <Page>
         <BackLink onClick={() => setCurrent(null)}>Checks</BackLink>
-        <Results check={current} pro={pro} ctx={ctx} onUpgrade={onUpgrade} onNew={() => setCurrent(null)} onChange={update} />
+        <Results check={current} pro={pro} ctx={ctx} onUpgrade={onUpgrade} onNew={() => setCurrent(null)} onChange={update}
+          onRecheck={() => {
+            const i = current.input;
+            setKind(i.kind); setSide(i.side); setWitness(i.witness); setContent(i.content);
+            // The full packet isn't kept with saved checks; reuse the narrowed version if the packet isn't still loaded.
+            if (!caseText) { setCaseName(i.caseName); setCaseText(i.caseFocus ?? ''); }
+            setCurrent(null); window.scrollTo({ top: 0 });
+          }} />
       </Page>
     );
   }
@@ -378,8 +394,8 @@ export function ContentCheck({ user, ruleset, customRules, caseLaw, onUpgrade, o
         <textarea className="input min-h-[320px] font-mono text-[13px] leading-relaxed" value={content} onChange={e => setContent(e.target.value)}
           placeholder={kind === 'OPENING' || kind === 'CLOSING' ? 'Paste your speech…' : 'Paste your questions and answers. Any format works, e.g.\n\nQ: Where were you on the night of March 3rd?\nA: I was working the late shift at the diner.'} />
         <label className="btn-ghost mt-2 cursor-pointer px-0">
-          Or upload a file (PDF or .txt)
-          <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) upload('content')(f); e.target.value = ''; }} />
+          Or upload a file (Word, PDF, or .txt). From Google Docs, use File → Download → .docx
+          <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) upload('content')(f); e.target.value = ''; }} />
         </label>
       </Section>
 
@@ -401,7 +417,7 @@ export function ContentCheck({ user, ruleset, customRules, caseLaw, onUpgrade, o
             {caseText && <button onClick={() => { setCaseText(''); setCaseName(''); }} className="btn-ghost">Remove</button>}
             <label className="btn-secondary cursor-pointer">
               {caseText ? 'Replace' : 'Upload case file'}
-              <input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) upload('case')(f); e.target.value = ''; }} />
+              <input type="file" accept=".pdf,.docx,.txt,.md,application/pdf,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) upload('case')(f); e.target.value = ''; }} />
             </label>
           </div>
         </div>
