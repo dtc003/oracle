@@ -1,31 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LESSON_BY_RULE, RULE_CARDS, TOPICS, baseRule } from '../../content/learn';
+import { LESSON_BY_RULE, RULE_CARDS } from '../../content/learn';
+import { DECKS, Deck, inDeck } from '../../content/learn/decks';
 import { BackLink, Page } from '../ui';
 import { BetaBadge } from './parts';
 import { LearnRoute } from './route';
 
-type Deck = 'all' | 'rules' | 'subs' | 'hearsay' | 'core';
 type Direction = 'number' | 'name';
-
-const DECKS: { id: Deck; label: string }[] = [
-  { id: 'all', label: 'Everything' },
-  { id: 'rules', label: 'Rules only' },
-  { id: 'subs', label: 'Subsections' },
-  { id: 'core', label: 'Core objections' },
-  { id: 'hearsay', label: 'Hearsay (801–806)' },
-];
-
-const coreRules = new Set(TOPICS.flatMap(t => t.rules.map(baseRule)));
-
-function inDeck(deck: Deck, c: typeof RULE_CARDS[number]) {
-  switch (deck) {
-    case 'rules': return c.level === 0;
-    case 'subs': return c.level > 0;
-    case 'hearsay': return Number(c.rule) >= 801 && Number(c.rule) <= 806;
-    case 'core': return coreRules.has(c.rule);
-    default: return true;
-  }
-}
 
 const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
@@ -82,7 +62,10 @@ export function Flashcards({ go }: { go: (r: LearnRoute) => void }) {
     <Page narrow>
       <BackLink onClick={() => go({ view: 'home' })}>All rules</BackLink>
       <p className="eyebrow mb-3">Flashcards <BetaBadge /></p>
-      <h1 className="mb-6 text-4xl">Rule numbers and names</h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <h1 className="text-4xl">Rule numbers and names</h1>
+        <button onClick={() => go({ view: 'match' })} className="btn-secondary">Play Match instead</button>
+      </div>
 
       <div className="mb-3 flex flex-wrap gap-2">
         {DECKS.map(d => (

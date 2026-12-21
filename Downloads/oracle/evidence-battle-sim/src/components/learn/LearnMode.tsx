@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { ARTICLE_NAMES, LESSON_BY_RULE, LEARN_VERSION_NOTE, MIDLANDS_RULES, OMITTED_BY_RULE, RULE_CARDS, TOPICS } from '../../content/learn';
 import { Page } from '../ui';
 import { Flashcards } from './Flashcards';
+import { Match } from './Match';
+import { User } from '../../types';
 import { LessonPage } from './LessonPage';
 import { BetaBadge } from './parts';
 import { PracticeDrill } from './PracticeDrill';
@@ -31,6 +33,7 @@ function Home({ go }: { go: (r: LearnRoute) => void }) {
         <div className="mt-7 flex flex-wrap gap-3">
           <button onClick={() => go({ view: 'topic', id: 'hearsay' })} className="btn-primary px-5 py-3">Start with hearsay</button>
           <button onClick={() => go({ view: 'cards' })} className="btn-secondary px-5 py-3">Flashcards · {RULE_CARDS.length} cards</button>
+          <button onClick={() => go({ view: 'match' })} className="btn-secondary px-5 py-3">Match game</button>
         </div>
         <p className="mt-5 text-xs text-ink-muted">{LEARN_VERSION_NOTE} Lessons are drafts under coach review.</p>
       </div>
@@ -83,9 +86,11 @@ function Home({ go }: { go: (r: LearnRoute) => void }) {
   );
 }
 
-export function LearnMode({ onFullBattle, email }: {
+export function LearnMode({ onFullBattle, email, user, onLogin }: {
   onFullBattle: (objectionIds: string[], topicId?: string) => void;
   email?: string;
+  user: User | null;
+  onLogin: () => void;
 }) {
   const [route, setRoute] = useState<LearnRoute>(() => parseLearnHash(window.location.hash) ?? { view: 'home' });
 
@@ -108,6 +113,8 @@ export function LearnMode({ onFullBattle, email }: {
       return <LessonPage key={`${route.view}/${route.id}`} route={route} go={go} onFullBattle={onFullBattle} email={email} />;
     case 'cards':
       return <Flashcards go={go} />;
+    case 'match':
+      return <Match go={go} user={user} onLogin={onLogin} />;
     case 'practice':
       return <PracticeDrill key={`${route.kind}/${route.id}`} route={route} go={go} onFullBattle={onFullBattle} />;
     default:

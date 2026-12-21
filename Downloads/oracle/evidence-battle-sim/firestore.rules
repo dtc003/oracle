@@ -22,6 +22,10 @@ service cloud.firestore {
     match /feedback/{id} {
       allow read, write: if false; // written only by the server (Admin SDK)
     }
+    // Match game: written only by /api/match, which hides real names and emails.
+    match /matchProfiles/{uid} { allow read, write: if false; }
+    match /matchBests/{uid} { allow read, write: if false; }
+    match /matchBoards/{deck}/scores/{uid} { allow read, write: if false; }
     match /usage/{uid} {
       allow read, write: if false; // content-check credits, server-only
     }

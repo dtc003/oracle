@@ -4,7 +4,7 @@ Known issues and follow-ups. Newest at the top of each section. Check items off 
 
 ## Before merging `learn-and-check` to main
 
-- [ ] **Deploy the Firestore rules.** `firestore.rules` now locks `usage/{uid}` (free content-check counter), plus `feedback`, `accessCodes`, `checkoutClaims`, and saved cases. Until deployed, a database still in test mode would let a user reset their own free check. Run `firebase deploy --only firestore:rules`, or paste the file into Firebase console → Firestore → Rules.
+- [ ] **Deploy the Firestore rules.** `firestore.rules` now locks `matchProfiles`, `matchBests` and `matchBoards` (Match game leaderboard), `usage/{uid}` (free content-check counter), plus `feedback`, `accessCodes`, `checkoutClaims`, and saved cases. Until deployed, a database still in test mode would let a user reset their own free check. Run `firebase deploy --only firestore:rules`, or paste the file into Firebase console → Firestore → Rules.
 - [ ] **Coach review of Learn mode lessons.** All lessons are drafts (`src/content/learn/topics.ts`, `src/content/learn/lessons.ts`). Review the nine core topics and the "In real courtrooms" notes first. Corrections from the in-app "Suggest a correction" link arrive in the Discord feedback channel, tagged `[Lesson correction: …]`.
 - [ ] **Run one real content check end to end** on the preview (free account and Pro), including a refund when the AI call fails.
 - [ ] **Test a real 200 to 300 page case packet** in "Your case" and in Check my content:
@@ -14,6 +14,9 @@ Known issues and follow-ups. Newest at the top of each section. Check items off 
   - Saved cases are capped at about 1 MB (Firestore's document limit), roughly 300 pages. Larger packets work but can't be saved; to save them, split into chunks or store in Firebase Storage.
 
 ## Security and cost
+
+- [ ] **Match leaderboard can be gamed.** Times come from the browser, so a determined student could post a fake time through the API. The server ignores anything under 2.5 seconds for six pairs. If cheating shows up: have the server deal each board and time it (issue a signed round token at Start, check the elapsed time on submit), and add a way to remove entries.
+- [ ] **Leaderboard nicknames** pass a basic filter (2 to 20 letters or numbers, a short blocked-word list). Players are often minors; add a report or remove button if a bad name gets through.
 
 - [ ] **`/api/ai` has no authentication or rate limiting.** Anyone who finds the endpoint can run prompts on our OpenAI key, and Learn mode's questions and drills are free to guests. Options: verify the Firebase ID token in the edge function (with `jose` and Google's public keys), give guests a small per-IP daily allowance (Upstash or Vercel KV), and cap tokens per user per day.
 - [ ] **OpenAI rate limits and cost with large uploads.** Uploads were raised (rules 220k characters, case law 120k, case packets 1M). Every battle call resends the full rules (about 15k tokens), and a 250-page packet is about 250k tokens on the fast model. Check the OpenAI account's usage tier: low tiers have per-minute token limits that a single large request can exceed. Consider OpenAI prompt caching (put the static rules first) and a cheaper model for grading.

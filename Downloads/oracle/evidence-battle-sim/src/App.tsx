@@ -168,6 +168,13 @@ function AppContent() {
     else setPortalError(error || 'Could not open the billing portal.');
   };
 
+  // After signing in, go back to where the person was (Learn or Check my content), not always home.
+  const returnTo = useRef<AppScreen>('HOME');
+  const signIn = () => {
+    returnTo.current = screen === 'LEARN' || screen === 'CHECK' ? screen : 'HOME';
+    setScreen('AUTH');
+  };
+
   const goHome = () => {
     if (window.location.hash) window.history.pushState(null, '', window.location.pathname);
     setScreen('HOME');
@@ -220,7 +227,7 @@ function AppContent() {
   if (screen === 'BATTLE') {
     return <BattleArena onExit={handleExit} canUseVoice={voiceAllowed} onUpgrade={() => setScreen('PRICING')} />;
   }
-  if (screen === 'AUTH') return <AuthPage onComplete={() => setScreen('HOME')} />;
+  if (screen === 'AUTH') return <AuthPage onComplete={() => setScreen(returnTo.current)} />;
   if (screen === 'SIGNUP_AFTER_PAYMENT') return <SignupAfterPayment onComplete={() => setScreen('HOME')} />;
 
   const body = (() => {
@@ -234,10 +241,10 @@ function AppContent() {
       case 'AI_GENERATED_SETUP':
         return <AIGeneratedMode onStartBattle={handleAIGeneratedStart} onBack={handleBack} />;
       case 'LEARN':
-        return <LearnMode onFullBattle={startFocusedBattle} email={user?.email} />;
+        return <LearnMode onFullBattle={startFocusedBattle} email={user?.email} user={user} onLogin={signIn} />;
       case 'CHECK':
         return <ContentCheck user={user} ruleset={selectedRuleset} customRules={customRules} caseLaw={caseLaw}
-          onUpgrade={() => setScreen('PRICING')} onLogin={() => setScreen('AUTH')} onBack={goHome} />;
+          onUpgrade={() => setScreen('PRICING')} onLogin={signIn} onBack={goHome} />;
       case 'SUCCESS':
         return <SuccessPage onContinue={() => setScreen('HOME')} />;
       case 'ACCOUNT':
@@ -273,14 +280,14 @@ function AppContent() {
           </Page>
         );
       default:
-        return <ModeSelector user={user} onSelectMode={handleModeSelect} onUpgrade={() => setScreen('PRICING')} onLogin={() => setScreen('AUTH')}
+        return <ModeSelector user={user} onSelectMode={handleModeSelect} onUpgrade={() => setScreen('PRICING')} onLogin={signIn}
           onLearn={openLearn} onCheck={openCheck} />;
     }
   })();
 
   return (
     <div className="min-h-screen">
-      <TopNav user={user} onHome={goHome} onLearn={openLearn} onAccount={() => setScreen('ACCOUNT')} onSignIn={() => setScreen('AUTH')}
+      <TopNav user={user} onHome={goHome} onLearn={openLearn} onAccount={() => setScreen('ACCOUNT')} onSignIn={signIn}
         onPricing={() => setScreen('PRICING')} onSignOut={handleLogout} />
       {body}
       <FeedbackWidget email={user?.email} />

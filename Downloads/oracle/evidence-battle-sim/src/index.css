@@ -23,3 +23,7 @@
   .option-selected { @apply border-ink ring-1 ring-ink; }
   .kbd { @apply rounded border border-line-strong bg-paper px-1.5 py-0.5 font-sans text-[10px] font-medium text-ink-muted; }
 }
+
+/* Match game */
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes fadeUp { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-14px); } }

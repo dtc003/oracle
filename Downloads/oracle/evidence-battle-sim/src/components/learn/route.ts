@@ -5,6 +5,7 @@ export type LearnRoute =
   | { view: 'topic'; id: string }
   | { view: 'rule'; id: string }
   | { view: 'cards' }
+  | { view: 'match' }
   | { view: 'practice'; kind: 'topic' | 'rule'; id: string; mode: DrillMode };
 
 const MODES: DrillMode[] = ['OBJECT', 'DEFEND', 'JUDGE'];
@@ -17,6 +18,7 @@ export function parseLearnHash(hash: string): LearnRoute | null {
   if (a === 'topic' && b) return { view: 'topic', id: b };
   if (a === 'rule' && b) return { view: 'rule', id: b };
   if (a === 'cards') return { view: 'cards' };
+  if (a === 'match') return { view: 'match' };
   if (a === 'practice' && (b === 'topic' || b === 'rule') && c) {
     const mode = MODES.find(m => m.toLowerCase() === (d || '').toLowerCase()) ?? 'OBJECT';
     return { view: 'practice', kind: b, id: c, mode };
@@ -30,6 +32,7 @@ export function learnHash(r: LearnRoute): string {
     case 'topic': return `#learn/topic/${r.id}`;
     case 'rule': return `#learn/rule/${r.id}`;
     case 'cards': return '#learn/cards';
+    case 'match': return '#learn/match';
     case 'practice': return `#learn/practice/${r.kind}/${r.id}/${r.mode.toLowerCase()}`;
   }
 }
