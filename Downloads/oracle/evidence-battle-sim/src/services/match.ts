@@ -1,11 +1,11 @@
 import { auth } from './firebase';
-import { Deck } from '../content/learn/decks';
 
 export const MATCH_PAIRS = 6;
 
 export interface BoardEntry { rank: number; nickname: string; ms: number; you: boolean }
 export interface BoardMe { best: number | null; rank: number | null; total: number; optIn: boolean; nickname: string }
-export interface Board { deck: Deck; entries: BoardEntry[]; me: BoardMe | null }
+/** A leaderboard key: a deck id, prefixed with "utah-" for the Utah rules. */
+export interface Board { deck: string; entries: BoardEntry[]; me: BoardMe | null }
 
 async function authHeader(): Promise<Record<string, string>> {
   const token = await auth.currentUser?.getIdToken().catch(() => undefined);
@@ -18,11 +18,11 @@ async function read<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function getBoard(deck: Deck): Promise<Board> {
+export async function getBoard(deck: string): Promise<Board> {
   return read(await fetch(`/api/match?deck=${deck}`, { headers: await authHeader() }));
 }
 
-export async function submitTime(deck: Deck, ms: number): Promise<{ recorded: boolean; isBest?: boolean; best?: number; prevBest?: number | null }> {
+export async function submitTime(deck: string, ms: number): Promise<{ recorded: boolean; isBest?: boolean; best?: number; prevBest?: number | null }> {
   return read(await fetch('/api/match', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(await authHeader()) },
@@ -42,10 +42,10 @@ export const formatTime = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
 /** Guests' bests stay in this browser. */
 const LOCAL = 'oracle.matchBests';
-export function localBest(deck: Deck): number | null {
+export function localBest(deck: string): number | null {
   try { return JSON.parse(localStorage.getItem(LOCAL) || '{}')[deck] ?? null; } catch { return null; }
 }
-export function saveLocalBest(deck: Deck, ms: number): boolean {
+export function saveLocalBest(deck: string, ms: number): boolean {
   const prev = localBest(deck);
   if (prev != null && prev <= ms) return false;
   try { const all = JSON.parse(localStorage.getItem(LOCAL) || '{}'); all[deck] = ms; localStorage.setItem(LOCAL, JSON.stringify(all)); } catch { /* ignore */ }

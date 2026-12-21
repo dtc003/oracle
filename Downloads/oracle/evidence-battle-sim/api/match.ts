@@ -8,12 +8,14 @@ import { adminDb, requireToken } from './_lib/firebaseAdmin.js';
  *   matchBests/{uid}                 { bests: { [deck]: ms } }   every signed-in player's personal bests
  *   matchBoards/{deck}/scores/{uid}  { ms, nickname, at }        only players who opted in
  *
- * GET  ?deck=rules                          → top 20 (+ your best, rank and settings when signed in)
+ * GET  ?deck=rules (or utah-rules)                          → top 20 (+ your best, rank and settings when signed in)
  * POST { action: 'submit', deck, ms }        → record a finished round
  * POST { action: 'settings', optIn, nickname } → join or leave the leaderboard
  */
 
-export const DECKS = ['all', 'rules', 'subs', 'core', 'hearsay'] as const;
+const BASE_DECKS = ['all', 'rules', 'subs', 'core', 'hearsay'] as const;
+/** AMTA boards use the plain deck name; Utah boards are prefixed. */
+export const DECKS = [...BASE_DECKS, ...BASE_DECKS.map(d => `utah-${d}` as const)];
 type Deck = typeof DECKS[number];
 const PAIRS = 6;
 /** Faster than this for six pairs isn't humanly possible; such submissions are ignored. */

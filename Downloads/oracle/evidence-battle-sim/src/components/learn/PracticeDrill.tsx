@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { subjectFor } from '../../content/learn';
+import { LearnRuleset, packSubject, useLearnPack } from '../../content/learn';
 import { DrillGrade, DrillItem, DrillMode, generateDrill, gradeDrill, gradeLocally } from '../../services/learnAI';
 import { BackLink, Page, Spinner } from '../ui';
 import { BetaBadge } from './parts';
@@ -16,9 +16,10 @@ type Stage = 'QUESTION' | 'ANSWER' | 'RESPOND' | 'GRADED';
 export function PracticeDrill({ route, go, onFullBattle }: {
   route: Extract<LearnRoute, { view: 'practice' }>;
   go: (r: LearnRoute) => void;
-  onFullBattle: (objectionIds: string[], topicId?: string) => void;
+  onFullBattle: (objectionIds: string[], topicId?: string, ruleset?: LearnRuleset) => void;
 }) {
-  const subject = subjectFor(route.kind, route.id);
+  const pack = useLearnPack();
+  const subject = packSubject(pack, route.kind, route.id);
   const mode = route.mode;
   const [items, setItems] = useState<DrillItem[]>([]);
   const [idx, setIdx] = useState(0);
@@ -41,7 +42,7 @@ export function PracticeDrill({ route, go, onFullBattle }: {
     const my = ++reqId.current;
     setLoading(true); setError(''); setItems([]); setIdx(0); setResults([]);
     try {
-      const got = await generateDrill(subject, mode);
+      const got = await generateDrill(subject, mode, 5, pack);
       if (my === reqId.current) setItems(got);
     } catch (e) {
       if (my === reqId.current) setError(e instanceof Error ? e.message : 'Could not write the drill.');
@@ -49,7 +50,7 @@ export function PracticeDrill({ route, go, onFullBattle }: {
       if (my === reqId.current) setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route.kind, route.id, mode]);
+  }, [route.kind, route.id, mode, pack]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -69,7 +70,7 @@ export function PracticeDrill({ route, go, onFullBattle }: {
     setGrading(true);
     try {
       const at = objectedAt ? `[The student objected after the ${objectedAt === 'QUESTION' ? 'question, before the answer' : 'answer'}.] ` : '';
-      const g = await gradeDrill(subject, mode, item, { text: mode === 'OBJECT' ? at + text : text, ruling: ruling ?? undefined });
+      const g = await gradeDrill(subject, mode, item, { text: mode === 'OBJECT' ? at + text : text, ruling: ruling ?? undefined }, pack);
       finish(g);
     } catch {
       // Fall back to the answer key so the student is never stuck.
@@ -218,7 +219,7 @@ export function PracticeDrill({ route, go, onFullBattle }: {
               <button key={m} onClick={() => go({ ...route, mode: m })} className="btn-secondary">Try {MODE_INFO[m].title}</button>
             ))}
             {subject.objectionIds.length > 0 && (
-              <button onClick={() => onFullBattle(subject.objectionIds, route.kind === 'topic' ? route.id : undefined)} className="btn-secondary">Full examination drill</button>
+              <button onClick={() => onFullBattle(subject.objectionIds, route.kind === 'topic' ? route.id : undefined, pack.id)} className="btn-secondary">Full examination drill</button>
             )}
           </div>
         </div>

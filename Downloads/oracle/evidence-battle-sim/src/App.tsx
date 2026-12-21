@@ -28,7 +28,7 @@ import { RedeemCode } from './components/RedeemCode';
 import { FeedbackWidget } from './components/FeedbackWidget';
 import { LearnMode } from './components/learn/LearnMode';
 import { ContentCheck } from './components/check/ContentCheck';
-import { TOPIC_BY_ID } from './content/learn';
+import { LearnRuleset, PACKS } from './content/learn';
 
 type AppScreen = 'HOME' | 'LEARN' | 'CHECK' | 'AUTH' | 'SCRIPTED_SETUP' | 'CASE_BASED_SETUP' | 'AI_GENERATED_SETUP' | 'BATTLE' | 'PRICING' | 'ACCOUNT' | 'SUCCESS' | 'SIGNUP_AFTER_PAYMENT';
 
@@ -217,12 +217,16 @@ function AppContent() {
   };
 
   /** Learn mode's "full examination drill": a generated exam loaded with the chosen objection types. */
-  const startFocusedBattle = (objectionIds: string[], topicId?: string) => {
-    const t = topicId ? TOPIC_BY_ID[topicId] : undefined;
+  const startFocusedBattle = (objectionIds: string[], topicId?: string, learnRuleset: LearnRuleset = 'AMTA') => {
+    const pack = PACKS[learnRuleset];
+    const t = topicId ? pack.topicById[topicId] : undefined;
     const examType = t?.battle.examType ?? (objectionIds.includes('argumentative') ? 'CROSS' : 'DIRECT');
-    setSelectedRuleset('AMTA'); setCustomRules(undefined); setCaseLaw(undefined);
+    // Utah drills run on the built-in Utah rulebook through the custom-rules path of the battle engine.
+    const ruleset: RulesetType = learnRuleset === 'UTAH' ? 'CUSTOM' : 'AMTA';
+    const custom: CustomRules | undefined = learnRuleset === 'UTAH' ? { name: 'Utah Simplified Mock Trial Rules of Evidence (2027)', text: pack.fullText } : undefined;
+    setSelectedRuleset(ruleset); setCustomRules(custom); setCaseLaw(undefined);
     start({
-      mode: 'AI_GENERATED', ruleset: 'AMTA', voice: false, objectionDensity: 'loaded', examType, caseType: 'RANDOM',
+      mode: 'AI_GENERATED', ruleset, customRules: custom, voice: false, objectionDensity: 'loaded', examType, caseType: 'RANDOM',
       witnessType: t?.battle.witness ?? 'RANDOM', focusIds: objectionIds,
     });
     setScreen('BATTLE');

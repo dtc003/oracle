@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { askAboutLesson } from '../../services/learnAI';
+import { useLearnPack } from '../../content/learn';
 import { Spinner } from '../ui';
 
 interface Msg { role: 'student' | 'coach'; text: string }
@@ -8,6 +9,7 @@ export function AskCoach({ lesson, starters }: {
   lesson: { title: string; ruleRefs: string[]; summary: string; explanation: string[]; realWorld: string[]; caseIds: string[] };
   starters: string[];
 }) {
+  const pack = useLearnPack();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -22,7 +24,7 @@ export function AskCoach({ lesson, starters }: {
     setMsgs(m => [...m, { role: 'student', text }]);
     setQ('');
     try {
-      const answer = await askAboutLesson(lesson, history, text);
+      const answer = await askAboutLesson(lesson, history, text, pack);
       setMsgs(m => [...m, { role: 'coach', text: answer }]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not get an answer.');
@@ -55,7 +57,7 @@ export function AskCoach({ lesson, starters }: {
         <button disabled={busy || !q.trim()} className="btn-primary shrink-0">Ask</button>
       </form>
       {error && <p className="mt-2 text-sm text-oxblood">{error}</p>}
-      <p className="mt-3 text-xs text-ink-muted">Answers come from an AI coach using the Midlands rules. Check anything important with your coach.</p>
+      <p className="mt-3 text-xs text-ink-muted">Answers come from an AI coach using the {pack.shortName} rules. Check anything important with your coach.</p>
     </div>
   );
 }

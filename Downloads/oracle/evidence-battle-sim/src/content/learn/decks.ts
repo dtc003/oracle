@@ -1,5 +1,5 @@
-import { RULE_CARDS, RuleCard } from './midlandsRules.generated';
-import { TOPICS } from './topics';
+import { RuleCard } from './midlandsRules.generated';
+import { LearnPack } from './packs';
 
 export type Deck = 'all' | 'rules' | 'subs' | 'core' | 'hearsay';
 
@@ -11,18 +11,37 @@ export const DECKS: { id: Deck; label: string }[] = [
   { id: 'hearsay', label: 'Hearsay (801–806)' },
 ];
 
-const coreRules = new Set(TOPICS.flatMap(t => t.rules.map(r => r.replace(/\(.*$/, ''))));
+export const deckLabel = (pack: LearnPack, deck: Deck) =>
+  deck === 'hearsay' && pack.id === 'UTAH' ? 'Hearsay (801–805)' : DECKS.find(d => d.id === deck)?.label ?? deck;
 
-export function inDeck(deck: Deck, c: RuleCard): boolean {
+const coreCache = new WeakMap<LearnPack, Set<string>>();
+const coreRules = (pack: LearnPack) => {
+  let s = coreCache.get(pack);
+  if (!s) { s = new Set(pack.topics.flatMap(t => t.rules.map(r => r.replace(/\(.*$/, '')))); coreCache.set(pack, s); }
+  return s;
+};
+
+export function inDeck(pack: LearnPack, deck: Deck, c: RuleCard): boolean {
   switch (deck) {
     case 'rules': return c.level === 0;
     case 'subs': return c.level > 0;
     case 'hearsay': return Number(c.rule) >= 801 && Number(c.rule) <= 806;
-    case 'core': return coreRules.has(c.rule);
+    case 'core': return coreRules(pack).has(c.rule);
     default: return true;
   }
 }
 
 /** Cards usable in the match game: names that appear only once (no "In General" twins) and fit on a tile. */
-const nameCounts = RULE_CARDS.reduce<Record<string, number>>((m, c) => { const k = c.name.toLowerCase(); m[k] = (m[k] ?? 0) + 1; return m; }, {});
-export const MATCHABLE = RULE_CARDS.filter(c => nameCounts[c.name.toLowerCase()] === 1 && c.name.length <= 110);
+const matchCache = new WeakMap<LearnPack, RuleCard[]>();
+export function matchable(pack: LearnPack): RuleCard[] {
+  let m = matchCache.get(pack);
+  if (!m) {
+    const counts = pack.cards.reduce<Record<string, number>>((acc, c) => { const k = c.name.toLowerCase(); acc[k] = (acc[k] ?? 0) + 1; return acc; }, {});
+    m = pack.cards.filter(c => counts[c.name.toLowerCase()] === 1 && c.name.length <= 110);
+    matchCache.set(pack, m);
+  }
+  return m;
+}
+
+/** Leaderboard key: AMTA boards keep their original names; Utah boards are separate. */
+export const boardKey = (pack: LearnPack, deck: Deck) => (pack.id === 'UTAH' ? `utah-${deck}` : deck);

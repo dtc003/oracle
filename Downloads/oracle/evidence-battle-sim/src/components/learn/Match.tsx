@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { User } from '../../types';
-import { DECKS, Deck, MATCHABLE, inDeck } from '../../content/learn/decks';
+import { DECKS, Deck, boardKey, deckLabel, inDeck, matchable } from '../../content/learn/decks';
+import { LearnPack, useLearnPack } from '../../content/learn';
 import { Board, MATCH_PAIRS, formatTime, getBoard, localBest, saveBoardSettings, saveLocalBest, submitTime } from '../../services/match';
 import { BackLink, Page, Spinner } from '../ui';
 import { BetaBadge } from './parts';
@@ -11,8 +12,8 @@ interface Tile { key: string; cardId: string; side: 'number' | 'name'; text: str
 const PENALTY_MS = 1000;
 const shuffle = <T,>(a: T[]) => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 
-function dealTiles(deck: Deck): Tile[] {
-  const pool = shuffle(MATCHABLE.filter(c => inDeck(deck, c)));
+function dealTiles(pack: LearnPack, deck: Deck): Tile[] {
+  const pool = shuffle(matchable(pack).filter(c => inDeck(pack, deck, c)));
   const picked: typeof pool = [];
   const names = new Set<string>();
   for (const c of pool) {
@@ -38,7 +39,7 @@ function Toggle({ on, onChange, disabled }: { on: boolean; onChange: (v: boolean
   );
 }
 
-function Leaderboard({ deck, user, onLogin, refreshKey }: { deck: Deck; user: User | null; onLogin: () => void; refreshKey: number }) {
+function Leaderboard({ board: boardId, label, user, onLogin, refreshKey }: { board: string; label: string; user: User | null; onLogin: () => void; refreshKey: number }) {
   const [board, setBoard] = useState<Board | null>(null);
   const [error, setError] = useState('');
   const [nickname, setNickname] = useState('');
@@ -47,8 +48,8 @@ function Leaderboard({ deck, user, onLogin, refreshKey }: { deck: Deck; user: Us
 
   const load = useCallback(() => {
     setError('');
-    getBoard(deck).then(b => { setBoard(b); if (b.me?.nickname) setNickname(b.me.nickname); }).catch(e => setError(e.message));
-  }, [deck]);
+    getBoard(boardId).then(b => { setBoard(b); if (b.me?.nickname) setNickname(b.me.nickname); }).catch(e => setError(e.message));
+  }, [boardId]);
 
   useEffect(() => { setBoard(null); load(); }, [load, refreshKey, user?.id]);
 
@@ -59,7 +60,6 @@ function Leaderboard({ deck, user, onLogin, refreshKey }: { deck: Deck; user: Us
   };
 
   const me = board?.me;
-  const label = DECKS.find(d => d.id === deck)?.label;
 
   return (
     <div className="card p-5">
@@ -117,6 +117,7 @@ function Leaderboard({ deck, user, onLogin, refreshKey }: { deck: Deck; user: Us
 /* ------------------------------------------------------------------ */
 
 export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user: User | null; onLogin: () => void }) {
+  const pack = useLearnPack();
   const [deck, setDeck] = useState<Deck>(() => (localStorage.getItem('oracle.matchDeck') as Deck) || 'rules');
   const [phase, setPhase] = useState<'ready' | 'playing' | 'done'>('ready');
   const [tiles, setTiles] = useState<Tile[]>([]);
@@ -130,11 +131,12 @@ export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user
   const [result, setResult] = useState<{ isBest: boolean; best: number | null; prevBest: number | null } | null>(null);
   const [refresh, setRefresh] = useState(0);
   const startRef = useRef(0);
+  const board = boardKey(pack, deck);
 
   const pickDeck = (d: Deck) => { setDeck(d); try { localStorage.setItem('oracle.matchDeck', d); } catch { /* ignore */ } };
 
   const start = () => {
-    setTiles(dealTiles(deck)); setMatched(new Set()); setSelected(null); setWrong([]);
+    setTiles(dealTiles(pack, deck)); setMatched(new Set()); setSelected(null); setWrong([]);
     setPenalty(0); setResult(null); startRef.current = performance.now(); setNow(0); setPhase('playing');
   };
 
@@ -147,18 +149,18 @@ export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user
   const finish = useCallback(async (ms: number) => {
     setFinalMs(ms); setPhase('done');
     if (!user) {
-      const prev = localBest(deck);
-      setResult({ isBest: saveLocalBest(deck, ms), best: Math.min(ms, prev ?? ms), prevBest: prev });
+      const prev = localBest(board);
+      setResult({ isBest: saveLocalBest(board, ms), best: Math.min(ms, prev ?? ms), prevBest: prev });
       return;
     }
     try {
-      const r = await submitTime(deck, ms);
+      const r = await submitTime(board, ms);
       setResult(r.recorded ? { isBest: !!r.isBest, best: r.best ?? ms, prevBest: r.prevBest ?? null } : { isBest: false, best: null, prevBest: null });
     } catch {
       setResult(null);
     }
     setRefresh(x => x + 1);
-  }, [deck, user]);
+  }, [board, user]);
 
   const click = (t: Tile) => {
     if (phase !== 'playing' || matched.has(t.cardId) || wrong.length) return;
@@ -196,12 +198,12 @@ export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user
 
           {phase === 'ready' && (
             <div className="card p-6">
-              <p className="mb-4 text-ink-soft">Six rule numbers, six names. Click a number, then its name (or the other way around). Every wrong pair adds a second. Clear the board as fast as you can.</p>
+              <p className="mb-4 text-ink-soft">{pack.rulesName}. Six rule numbers, six names. Click a number, then its name (or the other way around). Every wrong pair adds a second. Clear the board as fast as you can.</p>
               <p className="eyebrow mb-2">Deck</p>
               <div className="mb-6 flex flex-wrap gap-2">
                 {DECKS.map(d => (
                   <button key={d.id} onClick={() => pickDeck(d.id)}
-                    className={`rounded-full border px-3 py-1.5 text-sm ${deck === d.id ? 'border-ink bg-ink text-paper' : 'border-line-strong text-ink-soft hover:border-ink'}`}>{d.label}</button>
+                    className={`rounded-full border px-3 py-1.5 text-sm ${deck === d.id ? 'border-ink bg-ink text-paper' : 'border-line-strong text-ink-soft hover:border-ink'}`}>{deckLabel(pack, d.id)}</button>
                 ))}
               </div>
               <button onClick={start} className="btn-primary px-8 py-3 text-base">Start</button>
@@ -250,7 +252,7 @@ export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user
         </div>
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
-          <Leaderboard deck={deck} user={user} onLogin={onLogin} refreshKey={refresh} />
+          <Leaderboard board={board} label={`${pack.id === 'UTAH' ? 'Utah · ' : ''}${deckLabel(pack, deck)}`} user={user} onLogin={onLogin} refreshKey={refresh} />
         </aside>
       </div>
     </Page>

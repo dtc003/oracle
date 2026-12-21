@@ -1,7 +1,5 @@
 import { ReactNode } from 'react';
-import {
-  ARTICLE_NAMES, LESSON_BY_RULE, OMITTED_BY_RULE, TOPIC_BY_ID, getRule, topicsForRule, baseRule,
-} from '../../content/learn';
+import { LearnRuleset, baseRule, packRule, packTopicsForRule, ruleLabel, useLearnPack } from '../../content/learn';
 import { DrillMode } from '../../services/learnAI';
 import { BackLink, Page } from '../ui';
 import { AskCoach } from './AskCoach';
@@ -49,14 +47,17 @@ function Layout({ main, side }: { main: ReactNode; side: ReactNode }) {
 export function LessonPage({ route, go, onFullBattle, email }: {
   route: Extract<LearnRoute, { view: 'topic' | 'rule' }>;
   go: (r: LearnRoute) => void;
-  onFullBattle: (objectionIds: string[], topicId?: string) => void;
+  onFullBattle: (objectionIds: string[], topicId?: string, ruleset?: LearnRuleset) => void;
   email?: string;
 }) {
+  const pack = useLearnPack();
   const back = <BackLink onClick={() => go({ view: 'home' })}>All rules</BackLink>;
+  const diffTitle = pack.id === 'UTAH' ? 'How Utah differs from AMTA' : 'How this differs';
+  const caseTitle = `${pack.shortName} case law`;
 
   /* ---------------- Core topic ---------------- */
   if (route.view === 'topic') {
-    const t = TOPIC_BY_ID[route.id];
+    const t = pack.topicById[route.id];
     if (!t) return <Page>{back}<p>That lesson wasn't found.</p></Page>;
     return (
       <Page>
@@ -64,7 +65,7 @@ export function LessonPage({ route, go, onFullBattle, email }: {
         <Layout
           main={
             <>
-              <p className="eyebrow mb-3">Core objection · Rules {t.rules.join(', ')} <BetaBadge /></p>
+              <p className="eyebrow mb-3">Core objection · {t.rules.map(r => ruleLabel(pack, r)).join(', ')} <BetaBadge /></p>
               <h1 className="mb-5 text-5xl leading-tight">{t.title}</h1>
               <p className="mb-4 max-w-2xl font-serif text-xl leading-snug text-ink-soft">{t.summary}</p>
               <DraftNote />
@@ -84,11 +85,13 @@ export function LessonPage({ route, go, onFullBattle, email }: {
                 <div className="space-y-3">{t.examples.map((ex, i) => <ExampleCard key={i} ex={ex} n={i + 1} />)}</div>
               </Block>
               <Block title="Common mistakes"><Bullets items={t.pitfalls} /></Block>
+              {t.differences && t.differences.length > 0 && <Block title={diffTitle}><Bullets items={t.differences} /></Block>}
               <Block title="In real courtrooms"><Bullets items={t.realWorld} /></Block>
-              {t.caseLaw && t.caseLaw.length > 0 && <Block title="Midlands case law"><CaseList refs={t.caseLaw} /></Block>}
+              {t.caseLaw && t.caseLaw.length > 0 && <Block title={caseTitle}><CaseList refs={t.caseLaw} /></Block>}
+              {pack.cases.length === 0 && <Block title="Case law"><p className="text-[15px] leading-relaxed text-ink-muted">{pack.caseLawNote}</p></Block>}
               <Block title="Ask a question">
                 <AskCoach
-                  lesson={{ title: t.title, ruleRefs: t.rules, summary: t.summary, explanation: t.explanation, realWorld: t.realWorld, caseIds: (t.caseLaw ?? []).map(c => c.id) }}
+                  lesson={{ title: t.title, ruleRefs: t.rules, summary: t.summary, explanation: t.explanation, realWorld: [...(t.differences ?? []), ...t.realWorld], caseIds: (t.caseLaw ?? []).map(c => c.id) }}
                   starters={[`What's the most common mistake with ${t.title.toLowerCase().replace(/ \(.*/, '')}?`, 'Give me another example', 'How would a judge likely rule on a close call?']}
                 />
               </Block>
@@ -96,12 +99,12 @@ export function LessonPage({ route, go, onFullBattle, email }: {
           }
           side={
             <>
-              <PracticePanel kind="topic" id={t.id} objectionIds={t.objectionIds} go={go} onFullBattle={() => onFullBattle(t.objectionIds, t.id)} />
+              <PracticePanel kind="topic" id={t.id} objectionIds={t.objectionIds} go={go} onFullBattle={() => onFullBattle(t.objectionIds, t.id, pack.id)} />
               <div className="card p-5">
                 <p className="eyebrow mb-3">Rules in this lesson</p>
                 <div className="flex flex-wrap gap-2">
                   {t.rules.map(r => (
-                    <button key={r} onClick={() => go({ view: 'rule', id: baseRule(r) })} className="rounded-sm border border-line-strong px-2 py-1 text-sm hover:border-ink">{r}</button>
+                    <button key={r} onClick={() => go({ view: 'rule', id: baseRule(r) })} className="rounded-sm border border-line-strong px-2 py-1 text-sm hover:border-ink">{packRule(pack, r)?.article === 'C' ? `Comp. ${r}` : r}</button>
                   ))}
                 </div>
               </div>
@@ -114,19 +117,20 @@ export function LessonPage({ route, go, onFullBattle, email }: {
   }
 
   /* ---------------- Single rule ---------------- */
-  const rule = getRule(route.id);
+  const rule = packRule(pack, route.id);
   if (!rule) return <Page>{back}<p>That rule wasn't found.</p></Page>;
 
   if (rule.omitted) {
-    const n = OMITTED_BY_RULE[rule.number];
+    const n = pack.omittedByRule[rule.number];
+    const range = rule.number.includes('–');
     return (
       <Page narrow>
         {back}
-        <p className="eyebrow mb-3">Rule {rule.number} · Article {rule.article} <BetaBadge /></p>
-        <h1 className="mb-4 text-4xl">Omitted in Midlands</h1>
+        <p className="eyebrow mb-3">{range ? 'Rules' : 'Rule'} {rule.number} · Article {rule.article} <BetaBadge /></p>
+        <h1 className="mb-4 text-4xl">{pack.id === 'UTAH' ? 'Not applicable in Utah' : 'Omitted in Midlands'}</h1>
         {n && (
           <>
-            <p className="mb-2 text-sm text-ink-muted">In the Federal Rules of Evidence, Rule {rule.number} is:</p>
+            <p className="mb-2 text-sm text-ink-muted">In the Federal Rules of Evidence, {range ? `Rules ${rule.number} cover` : `Rule ${rule.number} is`}:</p>
             <p className="mb-6 font-serif text-2xl leading-snug">{n.federalTitle}</p>
             <Paras items={[n.note]} />
           </>
@@ -136,8 +140,9 @@ export function LessonPage({ route, go, onFullBattle, email }: {
     );
   }
 
-  const l = LESSON_BY_RULE[rule.number];
-  const topics = topicsForRule(rule.number);
+  const l = pack.lessonByRule[rule.number];
+  const topics = packTopicsForRule(pack, rule.number);
+  const isComp = rule.article === 'C';
   const practice = l?.practice !== false;
   return (
     <Page>
@@ -145,7 +150,7 @@ export function LessonPage({ route, go, onFullBattle, email }: {
       <Layout
         main={
           <>
-            <p className="eyebrow mb-3">Rule {rule.number} · Article {rule.article}: {ARTICLE_NAMES[rule.article]} <BetaBadge /></p>
+            <p className="eyebrow mb-3">{isComp ? `Utah Rules of Competition · Rule ${rule.number}` : `Rule ${rule.number} · Article ${rule.article}: ${pack.articleNames[rule.article]}`} <BetaBadge /></p>
             <h1 className="mb-5 text-4xl leading-tight sm:text-5xl">{rule.title}</h1>
             {l && <p className="mb-4 max-w-2xl font-serif text-xl leading-snug text-ink-soft">{l.summary}</p>}
             <DraftNote />
@@ -171,13 +176,14 @@ export function LessonPage({ route, go, onFullBattle, email }: {
             {l?.examples && l.examples.length > 0 && (
               <Block title="Examples"><div className="space-y-3">{l.examples.map((ex, i) => <ExampleCard key={i} ex={ex} n={i + 1} />)}</div></Block>
             )}
+            {l?.differences && l.differences.length > 0 && <Block title={diffTitle}><Bullets items={l.differences} /></Block>}
             {l?.realWorld && <Block title="In real courtrooms"><Bullets items={l.realWorld} /></Block>}
-            {l?.caseLaw && l.caseLaw.length > 0 && <Block title="Midlands case law"><CaseList refs={l.caseLaw} /></Block>}
+            {l?.caseLaw && l.caseLaw.length > 0 && <Block title={caseTitle}><CaseList refs={l.caseLaw} /></Block>}
             {l && (
               <Block title="Ask a question">
                 <AskCoach
-                  lesson={{ title: `Rule ${rule.number}: ${rule.title}`, ruleRefs: [rule.number], summary: l.summary, explanation: l.explanation, realWorld: l.realWorld ?? [], caseIds: (l.caseLaw ?? []).map(c => c.id) }}
-                  starters={['Explain this like I\'m new to mock trial', 'When would this come up in a round?', 'How is this different in real court?']}
+                  lesson={{ title: `${ruleLabel(pack, rule.number)}: ${rule.title}`, ruleRefs: [rule.number], summary: l.summary, explanation: l.explanation, realWorld: [...(l.differences ?? []), ...(l.realWorld ?? [])], caseIds: (l.caseLaw ?? []).map(c => c.id) }}
+                  starters={['Explain this like I\'m new to mock trial', 'When would this come up in a round?', pack.id === 'UTAH' ? 'How is this different from AMTA?' : 'How is this different in real court?']}
                 />
               </Block>
             )}
@@ -187,7 +193,7 @@ export function LessonPage({ route, go, onFullBattle, email }: {
           <>
             {practice && l && (
               <PracticePanel kind="rule" id={rule.number} objectionIds={l.objectionIds ?? []} go={go}
-                onFullBattle={() => onFullBattle(l.objectionIds ?? [])} />
+                onFullBattle={() => onFullBattle(l.objectionIds ?? [], undefined, pack.id)} />
             )}
             <SuggestCorrection lessonKey={`rule/${rule.number}`} email={email} />
           </>

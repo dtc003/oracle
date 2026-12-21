@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { LESSON_BY_RULE, RULE_CARDS } from '../../content/learn';
-import { DECKS, Deck, inDeck } from '../../content/learn/decks';
+import { useLearnPack } from '../../content/learn';
+import { DECKS, Deck, deckLabel, inDeck } from '../../content/learn/decks';
 import { BackLink, Page } from '../ui';
 import { BetaBadge } from './parts';
 import { LearnRoute } from './route';
@@ -14,6 +14,7 @@ const loadStats = (): Record<string, { right: number; wrong: number }> => { try 
 const saveStats = (s: Record<string, { right: number; wrong: number }>) => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch { /* ignore */ } };
 
 export function Flashcards({ go }: { go: (r: LearnRoute) => void }) {
+  const pack = useLearnPack();
   const [deck, setDeck] = useState<Deck>('all');
   const [dir, setDir] = useState<Direction>('number');
   const [order, setOrder] = useState<string[]>([]);
@@ -23,12 +24,12 @@ export function Flashcards({ go }: { go: (r: LearnRoute) => void }) {
   const [right, setRight] = useState(0);
   const [stats, setStats] = useState(loadStats);
 
-  const byId = useMemo(() => Object.fromEntries(RULE_CARDS.map(c => [c.id, c])), []);
+  const byId = useMemo(() => Object.fromEntries(pack.cards.map(c => [c.id, c])), [pack]);
 
   const start = useCallback((ids?: string[]) => {
-    setOrder(shuffle(ids ?? RULE_CARDS.filter(c => inDeck(deck, c)).map(c => c.id)));
+    setOrder(shuffle(ids ?? pack.cards.filter(c => inDeck(pack, deck, c)).map(c => c.id)));
     setI(0); setFlipped(false); setMissed([]); setRight(0);
-  }, [deck]);
+  }, [deck, pack]);
 
   useEffect(() => { start(); }, [start]);
 
@@ -56,14 +57,14 @@ export function Flashcards({ go }: { go: (r: LearnRoute) => void }) {
 
   const front = card ? (dir === 'number' ? card.label : card.name) : '';
   const back = card ? (dir === 'number' ? card.name : card.label) : '';
-  const lessonSummary = card && card.level === 0 ? LESSON_BY_RULE[card.rule]?.summary : undefined;
+  const lessonSummary = card && card.level === 0 ? pack.lessonByRule[card.rule]?.summary : undefined;
 
   return (
     <Page narrow>
       <BackLink onClick={() => go({ view: 'home' })}>All rules</BackLink>
       <p className="eyebrow mb-3">Flashcards <BetaBadge /></p>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-4xl">Rule numbers and names</h1>
+        <h1 className="text-4xl">{pack.shortName} rule numbers and names</h1>
         <button onClick={() => go({ view: 'match' })} className="btn-secondary">Play Match instead</button>
       </div>
 
@@ -71,7 +72,7 @@ export function Flashcards({ go }: { go: (r: LearnRoute) => void }) {
         {DECKS.map(d => (
           <button key={d.id} onClick={() => setDeck(d.id)}
             className={`rounded-full border px-3 py-1.5 text-sm ${deck === d.id ? 'border-ink bg-ink text-paper' : 'border-line-strong text-ink-soft hover:border-ink'}`}>
-            {d.label} <span className="opacity-60">{RULE_CARDS.filter(c => inDeck(d.id, c)).length}</span>
+            {deckLabel(pack, d.id)} <span className="opacity-60">{pack.cards.filter(c => inDeck(pack, d.id, c)).length}</span>
           </button>
         ))}
       </div>

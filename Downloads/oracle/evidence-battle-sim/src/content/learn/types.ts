@@ -28,6 +28,8 @@ export interface TopicLesson {
   examples: LessonExample[];
   pitfalls: string[];
   realWorld: string[];
+  /** How this rulebook differs from the other one students might know (Utah lessons compare with AMTA). */
+  differences?: string[];
   caseLaw?: CaseRef[];
   /** Objection ids in the battle engine, for "full examination" practice. */
   objectionIds: string[];
@@ -41,6 +43,7 @@ export interface RuleLesson {
   explanation: string[];
   examples?: LessonExample[];
   realWorld?: string[];
+  differences?: string[];
   sayIt?: string[];
   respond?: string[];
   caseLaw?: CaseRef[];

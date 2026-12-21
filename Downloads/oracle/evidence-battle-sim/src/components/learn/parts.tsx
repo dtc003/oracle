@@ -1,5 +1,5 @@
 import { ReactNode, useState } from 'react';
-import { LessonExample, CaseRef, getCase, getRule, ruleExcerpt } from '../../content/learn';
+import { LessonExample, CaseRef, packCase, packExcerpt, packRule, ruleLabel, useLearnPack } from '../../content/learn';
 import { sendFeedback } from '../../services/feedback';
 import { Spinner } from '../ui';
 
@@ -8,9 +8,12 @@ export function BetaBadge() {
 }
 
 export function DraftNote() {
+  const pack = useLearnPack();
   return (
     <p className="text-xs text-ink-muted">
-      Draft lesson, under coach review. Midlands is the rulebook for scoring; "real courtrooms" notes are background.
+      {pack.id === 'UTAH'
+        ? 'Draft lesson, under coach review. The Utah rules are the rulebook for scoring; AMTA and "real courtrooms" notes are background.'
+        : 'Draft lesson, under coach review. Midlands is the rulebook for scoring; "real courtrooms" notes are background.'}
     </p>
   );
 }
@@ -55,17 +58,18 @@ export function Scripts({ items, label }: { items: string[]; label: string }) {
   );
 }
 
-/** The official Midlands text for a rule reference, collapsed by default when long. */
+/** The official text for a rule reference in the current rulebook, collapsed by default when long. */
 export function RuleText({ refNum, defaultOpen }: { refNum: string; defaultOpen?: boolean }) {
-  const r = getRule(refNum);
-  const text = ruleExcerpt(refNum);
+  const pack = useLearnPack();
+  const r = packRule(pack, refNum);
+  const text = packExcerpt(pack, refNum);
   const long = text.length > 700;
   const [open, setOpen] = useState(defaultOpen ?? !long);
   if (!r) return null;
   return (
     <div className="card overflow-hidden">
       <button onClick={() => setOpen(o => !o)} className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left">
-        <span><span className="font-medium">Rule {refNum}</span> <span className="text-ink-muted">· {r.title}</span></span>
+        <span><span className="font-medium">{ruleLabel(pack, refNum)}</span> <span className="text-ink-muted">· {r.title}</span></span>
         <span className="text-xs text-ink-muted">{open ? 'Hide text' : 'Show official text'}</span>
       </button>
       {open && (
@@ -103,11 +107,12 @@ export function ExampleCard({ ex, n }: { ex: LessonExample; n: number }) {
 }
 
 export function CaseList({ refs }: { refs: CaseRef[] }) {
+  const pack = useLearnPack();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="space-y-2">
       {refs.map(ref => {
-        const c = getCase(ref.id);
+        const c = packCase(pack, ref.id);
         if (!c) return null;
         const isOpen = open === ref.id;
         return (
@@ -123,7 +128,7 @@ export function CaseList({ refs }: { refs: CaseRef[] }) {
           </div>
         );
       })}
-      <p className="pt-1 text-xs text-ink-muted">From the Midlands case law bundled with the app. Case law changes with each season's case packet.</p>
+      <p className="pt-1 text-xs text-ink-muted">{pack.caseLawNote}</p>
     </div>
   );
 }
