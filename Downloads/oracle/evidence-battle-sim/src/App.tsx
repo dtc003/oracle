@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { ModeSelector } from './components/modes/ModeSelector';
+import { ModeSelector, HomeTrack } from './components/modes/ModeSelector';
 import { ScriptedMode } from './components/modes/ScriptedMode';
 import { CaseBasedMode } from './components/modes/CaseBasedMode';
 import { AIGeneratedMode } from './components/modes/AIGeneratedMode';
@@ -23,7 +23,7 @@ import { onAuthChange, getCurrentUser, signOut } from './services/auth';
 import { canAccessMode, canUseVoice } from './config/subscriptionPlans';
 import { createPortalSession } from './services/stripe';
 import { claimAccess, emailQualifiesForAutoPro } from './services/entitlements';
-import { Page, Spinner, TopNav } from './components/ui';
+import { NavMode, Page, Spinner, TopNav } from './components/ui';
 import { RedeemCode } from './components/RedeemCode';
 import { FeedbackWidget } from './components/FeedbackWidget';
 import { LearnMode } from './components/learn/LearnMode';
@@ -50,6 +50,14 @@ function AppContent() {
   const [portalError, setPortalError] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  // Which home tile is open: Practice objecting or Check my content. Remembered between visits.
+  const [homeTrack, setHomeTrackState] = useState<HomeTrack>(() => {
+    try { return localStorage.getItem('oracle.track') === 'CHECK' ? 'CHECK' : 'PRACTICE'; } catch { return 'PRACTICE'; }
+  });
+  const setHomeTrack = (t: HomeTrack) => {
+    setHomeTrackState(t);
+    try { localStorage.setItem('oracle.track', t); } catch { /* storage disabled */ }
+  };
 
   const { start } = useBattleContext();
   const tier = user?.subscription.tier || 'FREE';
@@ -187,6 +195,20 @@ function AppContent() {
     window.scrollTo({ top: 0 });
   };
 
+  /** Top bar: Practice objecting and Check my content open the home page with that tile selected. */
+  const openTrack = (t: HomeTrack) => {
+    setHomeTrack(t);
+    goHome();
+    window.scrollTo({ top: 0 });
+  };
+  const onNavMode = (m: NavMode) => (m === 'LEARN' ? openLearn() : openTrack(m));
+  const navActive: NavMode | null =
+    screen === 'LEARN' ? 'LEARN'
+    : screen === 'CHECK' ? 'CHECK'
+    : screen === 'HOME' ? homeTrack
+    : screen === 'SCRIPTED_SETUP' || screen === 'CASE_BASED_SETUP' || screen === 'AI_GENERATED_SETUP' ? 'PRACTICE'
+    : null;
+
   const openCheck = (ruleset: RulesetType, custom?: CustomRules, law?: CaseLaw) => {
     setSelectedRuleset(ruleset); setCustomRules(custom); setCaseLaw(law);
     setScreen('CHECK');
@@ -281,13 +303,13 @@ function AppContent() {
         );
       default:
         return <ModeSelector user={user} onSelectMode={handleModeSelect} onUpgrade={() => setScreen('PRICING')} onLogin={signIn}
-          onLearn={openLearn} onCheck={openCheck} />;
+          onLearn={openLearn} onCheck={openCheck} track={homeTrack} onTrack={setHomeTrack} />;
     }
   })();
 
   return (
     <div className="min-h-screen">
-      <TopNav user={user} onHome={goHome} onLearn={openLearn} onAccount={() => setScreen('ACCOUNT')} onSignIn={signIn}
+      <TopNav user={user} active={navActive} onHome={goHome} onMode={onNavMode} onAccount={() => setScreen('ACCOUNT')} onSignIn={signIn}
         onPricing={() => setScreen('PRICING')} onSignOut={handleLogout} />
       {body}
       <FeedbackWidget email={user?.email} />

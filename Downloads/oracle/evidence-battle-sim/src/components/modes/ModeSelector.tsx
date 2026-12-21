@@ -13,9 +13,13 @@ interface ModeSelectorProps {
   onLogin: () => void;
   onLearn: () => void;
   onCheck: (ruleset: RulesetType, customRules?: CustomRules, caseLaw?: CaseLaw) => void;
+  /** Which tile is selected below the hero: Practice objecting or Check my content. */
+  track: HomeTrack;
+  onTrack: (t: HomeTrack) => void;
 }
 
-type Track = 'PRACTICE' | 'CHECK' | 'LEARN';
+export type HomeTrack = 'PRACTICE' | 'CHECK';
+type Track = HomeTrack | 'LEARN';
 const TRACKS: { id: Track; title: string; description: string; badge?: string }[] = [
   { id: 'PRACTICE', title: 'Practice objecting', description: 'Sit through an examination, object in real time, argue it, and get a ruling.' },
   { id: 'CHECK', title: 'Check my content', description: 'Paste a direct, cross, opening, or closing. See every objection you\'ll face and how to answer it.', badge: 'NEW' },
@@ -84,9 +88,9 @@ function Uploader({ allowed, onUpgrade, name, text, busy, error, hint, onFile, o
   );
 }
 
-export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, onCheck }: ModeSelectorProps) {
-  const [track, setTrack] = useState<Track>(() => (load('oracle.track') as Track) || 'PRACTICE');
-  const pickTrack = (t: Track) => { setTrack(t); save('oracle.track', t); };
+export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, onCheck, track, onTrack }: ModeSelectorProps) {
+  // Learn the rules opens Learn mode straight away; the other two tiles show their options below.
+  const pickTrack = (t: Track) => (t === 'LEARN' ? onLearn() : onTrack(t));
   const tier = user?.subscription.tier || 'FREE';
   const customAllowed = canUseCustomRules(tier);
   const caseLawAllowed = canUseCaseLaw(tier);
@@ -174,16 +178,6 @@ export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, 
         </div>
       </section>
 
-      {track === 'LEARN' ? (
-        <div className="border-t border-line py-10">
-          <p className="mb-6 max-w-2xl text-ink-muted">
-            Every Midlands rule explained in plain English, with examples you can test yourself on, notes on how real courtrooms differ,
-            linked Midlands case law, flashcards for rule numbers and names, and practice where you object, defend, or rule.
-            Free for everyone. Learn mode uses the AMTA rules only for now.
-          </p>
-          <button onClick={onLearn} className="btn-primary px-6 py-3">Open Learn mode</button>
-        </div>
-      ) : (<>
       <Section step="01" title="Rules of evidence">
         <div className="grid gap-3 sm:grid-cols-2">
           <Option selected={ruleset === 'AMTA'} onClick={() => setRuleset('AMTA')} title="AMTA Midlands Rules of Evidence"
@@ -251,7 +245,6 @@ export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, 
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M6 3l5 5-5 5" /></svg>
         </button>
       </div>
-      </>)}
     </Page>
   );
 }

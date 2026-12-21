@@ -14,35 +14,60 @@ export function Wordmark({ onClick }: { onClick?: () => void }) {
   );
 }
 
-export function TopNav({ user, onHome, onLearn, onAccount, onSignIn, onPricing, onSignOut }: {
+export type NavMode = 'PRACTICE' | 'CHECK' | 'LEARN';
+
+const NAV_MODES: { id: NavMode; label: string; short: string }[] = [
+  { id: 'PRACTICE', label: 'Practice objecting', short: 'Practice' },
+  { id: 'CHECK', label: 'Check my content', short: 'Check content' },
+  { id: 'LEARN', label: 'Learn the rules', short: 'Learn' },
+];
+
+export function TopNav({ user, active, onHome, onMode, onAccount, onSignIn, onPricing, onSignOut }: {
   user: User | null;
+  active?: NavMode | null;
   onHome: () => void;
-  onLearn?: () => void;
+  onMode?: (m: NavMode) => void;
   onAccount: () => void;
   onSignIn: () => void;
   onPricing: () => void;
   onSignOut: () => void;
 }) {
   const pro = user && user.subscription.tier !== 'FREE';
+  const modeLink = (m: typeof NAV_MODES[number], mobile: boolean) => {
+    const on = active === m.id;
+    return (
+      <button key={m.id} onClick={() => onMode?.(m.id)} aria-current={on ? 'page' : undefined}
+        className={mobile
+          ? `flex-1 border-b-2 py-2.5 text-center text-sm ${on ? 'border-ink font-medium text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`
+          : `btn-ghost whitespace-nowrap ${on ? 'font-medium !text-ink underline decoration-oxblood decoration-2 underline-offset-[10px]' : ''}`}>
+        {mobile ? m.short : m.label}
+      </button>
+    );
+  };
   return (
     <header className="border-b border-line bg-paper/90 backdrop-blur sticky top-0 z-20">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <Wordmark onClick={onHome} />
+        {onMode && <nav aria-label="Modes" className="hidden flex-1 items-center gap-1 text-sm lg:flex lg:pl-6">{NAV_MODES.map(m => modeLink(m, false))}</nav>}
         <nav className="flex items-center gap-1 text-sm">
-          {onLearn && <button onClick={onLearn} className="btn-ghost">Learn</button>}
           {!pro && <button onClick={onPricing} className="btn-ghost">Pricing</button>}
           {user ? (
             <>
               <button onClick={onAccount} className="btn-ghost">
                 Account{pro && <span className="ml-1.5 rounded-sm bg-ink px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-paper">PRO</span>}
               </button>
-              <button onClick={onSignOut} className="btn-ghost">Sign out</button>
+              <button onClick={onSignOut} className="btn-ghost hidden sm:inline-flex">Sign out</button>
             </>
           ) : (
-            <button onClick={onSignIn} className="btn-secondary ml-2">Sign in</button>
+            <button onClick={onSignIn} className="btn-secondary ml-1 sm:ml-2">Sign in</button>
           )}
         </nav>
       </div>
+      {onMode && (
+        <nav aria-label="Modes" className="mx-auto flex max-w-6xl border-t border-line px-2 lg:hidden">
+          {NAV_MODES.map(m => modeLink(m, true))}
+        </nav>
+      )}
     </header>
   );
 }

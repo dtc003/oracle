@@ -2,6 +2,21 @@
 
 Known issues and follow-ups. Newest at the top of each section. Check items off as they're done.
 
+## Dallin's ideas to discuss
+
+Recorded December 21, 2026 so we can talk them through. These are open questions, not decisions. The "Suggestions" under each are Claude's starting points, not part of Dallin's notes.
+
+- [ ] **"I want to leverage a spirit of competition."**
+  - Suggestions: grow the Match leaderboard (weekly and all-time boards, a board per school or team), a head-to-head mode where two students object to the same examination and compare scores, streaks and badges in Learn mode, and coach-made team challenges with a join code.
+- [ ] **"I want to wireframe for purchasers?"** Who is the buyer: a coach, a program director, a school, or a student's family?
+  - Suggestions: sketch a coach view (roster, assign drills, see each student's progress), a team pricing page, and a short demo path for a coach deciding whether to buy.
+- [ ] **"I want to improve the learning content. How?"** Dallin's options: books, existing lectures and things, make our own, or making videos with Matthew ("could be fun").
+  - Suggestions: finish the coach review of the current lessons first (see below). Check permission before building on books or other people's lectures. Short videos per core topic, embedded in each lesson, would pair well with making our own.
+- [ ] **"I want to build more study games. Options here?"**
+  - Suggestions: a speed round (hear a question, object or pass within a few seconds), "spot the objection" in a written transcript, a hearsay-or-not sorter, a rule-number ladder that gets faster as you go, and a "be the judge" game that scores your rulings.
+- [ ] **"I want to launch the check my content model."**
+  - Suggestions: questions to settle are how many free checks to give, whether checks are Pro-only after that or sold one at a time, and when to launch. The open items below (deploy the Firestore rules, one real end-to-end check, saving checks to the account) come first.
+
 ## Before merging `learn-and-check` to main
 
 - [ ] **Deploy the Firestore rules.** `firestore.rules` now locks `matchProfiles`, `matchBests` and `matchBoards` (Match game leaderboard), `usage/{uid}` (free content-check counter), plus `feedback`, `accessCodes`, `checkoutClaims`, and saved cases. Until deployed, a database still in test mode would let a user reset their own free check. Run `firebase deploy --only firestore:rules`, or paste the file into Firebase console → Firestore → Rules.
