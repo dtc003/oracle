@@ -170,7 +170,7 @@ export function ModeSelector({ user, onSelectMode, onUpgrade, onLogin, onLearn, 
         </p>
       </div>
 
-      <section className="border-t border-line py-8">
+      <section id="modes" className="scroll-mt-28 border-t border-line py-8 lg:scroll-mt-16">
         <div className="grid gap-3 md:grid-cols-3">
           {TRACKS.map(t => (
             <Option key={t.id} selected={track === t.id} onClick={() => pickTrack(t.id)} title={t.title} description={t.description} badge={t.badge} />

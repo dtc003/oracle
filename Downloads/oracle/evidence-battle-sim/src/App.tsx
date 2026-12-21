@@ -199,7 +199,8 @@ function AppContent() {
   const openTrack = (t: HomeTrack) => {
     setHomeTrack(t);
     goHome();
-    window.scrollTo({ top: 0 });
+    // Bring the three tiles and the chosen mode's options into view under the hero.
+    requestAnimationFrame(() => document.getElementById('modes')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   const onNavMode = (m: NavMode) => (m === 'LEARN' ? openLearn() : openTrack(m));
   const navActive: NavMode | null =
