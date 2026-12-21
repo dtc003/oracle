@@ -77,13 +77,15 @@ Requirements:
 - Never put "objection" in the witness's answer. Stay realistic; no cartoonish problems.
 
 Return JSON:
-{"items":[{"context":"...","examType":"DIRECT"|"CROSS","prior":[{"speaker":"Q"|"A","text":"..."}],"question":"...","answer":"...","target":"QUESTION"|"ANSWER","proper":true|false,"issue":null|{"objection":"name","rule":"e.g. 803(2)","explanation":"1-2 sentences"},"objection":"...","response":"...","ruling":"SUSTAINED"|"OVERRULED","rulingWhy":"..."}]}`;
+{"items":[{"context":"...","examType":"DIRECT"|"CROSS","prior":[{"speaker":"Q"|"A","text":"..."}],"question":"...","answer":"...","target":"QUESTION"|"ANSWER","proper":true|false,"issue":null|{"objection":"name","rule":"e.g. ${pack.id === 'UTAH' ? '803(b)' : '803(2)'}","explanation":"1-2 sentences"},"objection":"...","response":"...","ruling":"SUSTAINED"|"OVERRULED","rulingWhy":"..."}]}`;
 
   return callJSON({ system: coachSystem(pack), prompt, maxTokens: 4000 }, v => {
     const items = arr(obj(v).items, x => {
       const o = obj(x);
       const iss = o.issue && typeof o.issue === 'object' ? obj(o.issue) : null;
-      const proper = o.proper === true;
+      // Keep the answer key consistent: a moment is proper exactly when the objection is overruled.
+      const ruling = o.ruling === 'SUSTAINED' ? 'SUSTAINED' : 'OVERRULED';
+      const proper = ruling === 'OVERRULED';
       return {
         id: crypto.randomUUID(),
         context: str(o.context),
@@ -96,7 +98,7 @@ Return JSON:
         issue: !proper && iss ? { objection: str(iss.objection), rule: str(iss.rule), explanation: str(iss.explanation) } : null,
         objection: str(o.objection),
         response: str(o.response),
-        ruling: o.ruling === 'SUSTAINED' ? 'SUSTAINED' : 'OVERRULED',
+        ruling,
         rulingWhy: str(o.rulingWhy),
       } as DrillItem;
     }).filter(i => i.question && i.objection && i.rulingWhy);

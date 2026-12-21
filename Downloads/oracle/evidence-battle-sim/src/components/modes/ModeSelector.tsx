@@ -23,7 +23,7 @@ type Track = HomeTrack | 'LEARN';
 const TRACKS: { id: Track; title: string; description: string; badge?: string }[] = [
   { id: 'PRACTICE', title: 'Practice objecting', description: 'Sit through an examination, object in real time, argue it, and get a ruling.' },
   { id: 'CHECK', title: 'Check my content', description: 'Paste a direct, cross, opening, or closing. See every objection you\'ll face and how to answer it.', badge: 'NEW' },
-  { id: 'LEARN', title: 'Learn the rules', description: 'Rule-by-rule lessons, examples, flashcards, and drills on each rule. AMTA rules.', badge: 'BETA' },
+  { id: 'LEARN', title: 'Learn the rules', description: 'Rule-by-rule lessons, examples, flashcards, and drills on each rule. AMTA and Utah rules.', badge: 'BETA' },
 ];
 
 const load = (k: string) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };

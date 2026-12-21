@@ -6,13 +6,27 @@ import { getAuth } from 'firebase-admin/auth';
 
 let app: App | null = null;
 
+/** Accept the service-account key however it was pasted: with literal \n, real newlines, \r\n, or wrapping quotes. */
+function privateKey(): string | undefined {
+  let k = process.env.FIREBASE_PRIVATE_KEY?.trim();
+  if (!k) return k;
+  // A whole service-account JSON file pasted into the variable.
+  if (k.startsWith('{')) { try { const j = JSON.parse(k) as { private_key?: string }; if (j.private_key) return j.private_key; } catch { /* fall through */ } }
+  if (k.startsWith('"') && k.endsWith('"')) {
+    try { k = JSON.parse(k) as string; } catch { k = k.slice(1, -1); }
+  } else if (k.startsWith("'") && k.endsWith("'")) {
+    k = k.slice(1, -1);
+  }
+  return k.replace(/\\r/g, '').replace(/\\n/g, '\n').replace(/\r\n?/g, '\n');
+}
+
 function getApp(): App {
   if (app) return app;
   app = getApps()[0] ?? initializeApp({
     credential: cert({
       projectId: process.env.FIREBASE_PROJECT_ID,
       clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
+      privateKey: privateKey(),
     }),
   });
   return app;
