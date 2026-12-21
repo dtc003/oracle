@@ -221,7 +221,7 @@ export function Match({ go, user, onLogin }: { go: (r: LearnRoute) => void; user
                       ${isWrong ? 'animate-[shake_300ms] border-oxblood bg-oxblood-tint' : isSel ? 'border-ink bg-ink text-paper' : 'border-line-strong bg-surface hover:border-ink'}`}>
                     {t.side === 'number'
                       ? <span className="font-serif text-2xl">{t.text}</span>
-                      : <span className={`leading-snug ${t.text.length > 45 ? 'text-[13px]' : 'text-[15px]'}`}>{t.text}</span>}
+                      : <span className={`leading-snug ${t.text.length > 80 ? 'text-[12px]' : t.text.length > 45 ? 'text-[13px]' : 'text-[15px]'}`}>{t.text}</span>}
                   </button>
                 );
               })}

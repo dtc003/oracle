@@ -1127,14 +1127,14 @@ export const RULE_CARDS: RuleCard[] = [
  {
   "id": "801(d)(1)(A)",
   "label": "Rule 801(d)(1)(A)",
-  "name": "Prior Inconsistent Statement (given under penalty of perjury)",
+  "name": "Prior Inconsistent Statement",
   "level": 3,
   "rule": "801"
  },
  {
   "id": "801(d)(1)(B)",
   "label": "Rule 801(d)(1)(B)",
-  "name": "Prior Consistent Statement (to rebut recent fabrication or improper influence)",
+  "name": "Prior Consistent Statement",
   "level": 3,
   "rule": "801"
  },

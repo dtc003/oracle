@@ -50,8 +50,8 @@ for (const r of rules) {
   }
 }
 const extra = [
-  ['801(d)(1)(A)', 'Prior Inconsistent Statement (given under penalty of perjury)', 3],
-  ['801(d)(1)(B)', 'Prior Consistent Statement (to rebut recent fabrication or improper influence)', 3],
+  ['801(d)(1)(A)', 'Prior Inconsistent Statement', 3],
+  ['801(d)(1)(B)', 'Prior Consistent Statement', 3],
   ['801(d)(1)(C)', 'Prior Statement of Identification', 3],
   ['801(d)(2)(A)', "Party's Own Statement", 3],
   ['801(d)(2)(B)', 'Adopted Statement', 3],
